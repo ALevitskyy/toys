@@ -17,6 +17,7 @@ dependencies = [
     "fonttools",
     "pydantic>=2",
     "pillow",
+    "lib3mf>=2.5.0",
 ]
 [project.scripts]
 toys = "toys.cli:main"
