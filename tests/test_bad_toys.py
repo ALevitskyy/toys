@@ -56,6 +56,7 @@ BAD = {
     "loose dots on a letter": ("SF1", lambda: toy(Part("yi", None, mesh_override=two_bodies()))),
     "letter in three pieces": ("PR1c", lambda: toy(Part("yi", None, mesh_override=two_bodies()))),
     "ball too small": ("SF2", lambda: toy(Part("ball", Pos(0, 0, 21) * Sphere(21.2), is_ball=True, supports_ok=True))),
+    "undeclared small ball": ("SF2", lambda: toy(Part("ball", Pos(0, 0, 21) * Sphere(21.2), supports_ok=True))),
     "open mesh": ("PR1", lambda: toy(Part("open", None, mesh_override=open_mesh()))),
     "inside-out mesh": ("PR1", lambda: toy(Part("inv", None, mesh_override=inverted()))),
     "too big for the bed": ("PR2", lambda: toy(block(s=(260, 80, 20)))),

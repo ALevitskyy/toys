@@ -156,6 +156,11 @@ def certificates(a: Assembly) -> dict[str, certificate.Certificate | None]:
     return out
 
 
+def looks_round(m: trimesh.Trimesh) -> bool:
+    e = m.extents
+    return e.max() / e.min() < 1.25 and m.convex_hull.volume > 0.9 * np.pi / 6 * float(np.prod(e)) * 0.97         and m.convex_hull.volume < 0.62 * float(np.prod(e))
+
+
 def solid_fraction(m: trimesh.Trimesh, pts: np.ndarray, r: float = 0.8, n: int = 80) -> np.ndarray:
     k = np.arange(n) + 0.5
     phi, th = np.arccos(1 - 2 * k / n), np.pi * (1 + 5**0.5) * k
@@ -183,7 +188,7 @@ def check_safety(a: Assembly, prof: dict, certs) -> list[CheckResult]:
     out, s = check_choking(certs), prof["safety"]
     for p in a.parts:
         m = p.mesh
-        if p.is_ball:
+        if p.is_ball or looks_round(m):          # never rely on the design declaring its balls
             hull = m.convex_hull
             c = (hull.bounds[0] + hull.bounds[1]) / 2
             d = 2 * float(np.abs(((hull.triangles[:, 0] - c) * hull.face_normals).sum(1)).min()) * certificate.MARGIN

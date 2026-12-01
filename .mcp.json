@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "toys": { "command": "uv", "args": ["run", "--project", ".", "toys-mcp"] }
+  }
+}

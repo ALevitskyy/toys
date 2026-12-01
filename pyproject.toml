@@ -18,9 +18,11 @@ dependencies = [
     "pydantic>=2",
     "pillow",
     "lib3mf>=2.5.0",
+    "mcp>=2,<3",
 ]
 [project.scripts]
 toys = "toys.cli:main"
+toys-mcp = "toys.mcp_server:main"
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.27",
