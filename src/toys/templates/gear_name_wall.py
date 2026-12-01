@@ -548,7 +548,7 @@ class GearNameWall:
             w = T(gx(k)) @ Ry((1 if even else -1) * -60 * k)
             pt = part(f"gear_{k + 1}", gear(even, 0.25), "front_down", C[th.gears[k % 2]], w)
             art = [(q, affinity.rotate(x, 0)) for q, x in th.gear_art(k)]
-            add(inlay(pt, art, WEB0, disc(32.4, seg=48).difference(disc(24.5)).difference(disc(3.4, 0, 28.5)), w), [(0, -60, 0)],
+            add(inlay(pt, art, WEB0, disc(30.9, seg=48).difference(disc(24.5)).difference(disc(3.4, 0, 28.5)), w), [(0, -60, 0)],
                 f"Slide on gear {k + 1} with its dot at {((12 - k * 2) if even else k * 2) % 12 or 12} o'clock.")
         for k in range(N):
             o = th.cap_outline(k)

@@ -154,8 +154,7 @@ def cmd_gallery(a):
     elif a.action == "show":
         v = gallery.find(a.names[0])
         print(json.dumps({k: v[k] for k in ("design", "label", "params", "score", "remaining_gain", "commit", "facts", "critiques")}, indent=1, ensure_ascii=False))
-        print("
-".join(str(f) for f in sorted(v["dir"].glob("*.*"))))
+        print(*sorted(v["dir"].glob("*.*")), sep=chr(10))
     elif a.action == "compare":
         items = [(f"{gallery.ref(v)}  {v['score'] or ''}", v["dir"] / "3-name.png") for v in map(gallery.find, a.names)]
         print(preview.sheet(items, gallery.HOME / "compare.png", 2, "Side by side"))

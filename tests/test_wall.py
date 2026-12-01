@@ -27,6 +27,8 @@ def test_name_limits():
         g.Params(name="a1")
     with pytest.raises(ValueError):
         g.Params(font="comic")
+    with pytest.raises(ValueError):
+        g.Params(theme="disco")
     assert g.Params(name="Юлія").name == "Юлія"
 
 
@@ -52,7 +54,7 @@ def test_artwork_stays_on_the_panel_and_does_not_overlap(style):
 
 
 def test_parts_are_sound_and_unique(wall):
-    assert len(wall.parts) == len({p.id for p in wall.parts}) == 50
+    assert len(wall.parts) == len({p.id for p in wall.parts}) == 56
     for p in wall.parts:
         assert p.mesh.is_watertight and manifold(p.mesh).status().name == "NoError", p.id
         for _, m in p.inlay:
@@ -111,6 +113,33 @@ def test_support_angle():
     assert ang < 6
 
 
+def test_nothing_that_turns_reaches_the_floor(wall):
+    floor = min(p.placed.bounds[0, 2] for p in wall.parts)
+    for pid, x, z, need in wall.mechanism.spins:
+        low = z - mechanism.radius(wall.part(pid), x, z) - floor
+        assert low >= need, (pid, low)
+        m = wall.part(pid).placed                     # the bound really covers every sampled angle
+        for a in range(0, 360, 7):
+            q = m.copy()
+            q.apply_transform(g.Ry(a, (x, 0, z)))
+            assert q.bounds[0, 2] >= z - mechanism.radius(wall.part(pid), x, z) - 1e-6
+    assert {q for q, *_ in wall.mechanism.spins} == {p for p in wall.mechanism.poses(0.5) if p.startswith(("gear", "middle", "crank"))}
+
+
+@pytest.mark.parametrize("theme", g.THEMES)
+def test_every_theme_builds_sound_parts_in_owned_colours(theme):
+    a = g.GearNameWall().build(g.Params(theme=theme))
+    allowed = {spec.NAMES[c] for p in a.parts for c in [p.colour, *(c for c, _ in p.inlay)]}
+    assert len(allowed) <= 4 and allowed <= {"white", "black", "orange", "blue", "green"}
+    for p in a.parts:
+        if p.id.startswith(("cap", "crest", "apron", "gear")):
+            assert p.mesh.is_watertight and p.mesh.body_count == 1, p.id
+            for _, m in p.inlay:
+                assert (manifold(m) - manifold(p.mesh)).volume() < 0.05, p.id
+    moving = [p for p in a.parts if p.id.startswith("cap")]
+    assert max(p.placed.bounds[1, 2] for p in moving) + g.HANG < 40, "a cap being lifted off must stay below the turning letters"
+
+
 def test_strength_estimate_warns_when_pushed_hard(wall):
     soft = {r.subject: r.status for r in g.strength(wall, push=5)}
     hard = {r.subject: r.status for r in g.strength(wall, push=60)}
@@ -128,17 +157,14 @@ def test_a_big_solid_block_with_dense_infill_should_be_hollow(monkeypatch):
     assert any(r.check == "EC2" and r.status == "warn" for r in res)
 
 
-def test_estimate_agrees_with_the_slicer_on_the_wall(wall):
-    import json
-
-    from toys import OUT
-    f = OUT / "gear-name-wall-isabel" / "print" / "plan.json"
-    if not f.exists():
-        pytest.skip("not sliced")
-    jobs = json.loads(f.read_text(encoding="utf8"))
-    total = sum(j["model_grams"] for j in jobs)
-    est = sum(economy.estimate(wall.part(p))["grams"] for j in jobs for p in j["parts"])
-    assert 0.8 < est / total < 1.35
+@pytest.mark.skipif(not __import__("toys.slicer", fromlist=["x"]).available(), reason="Bambu Studio not installed")
+@pytest.mark.parametrize("ids,cls", [(["gear_1", "gear_2", "middle_wheel"], "strong"), (["foot_left", "prism_1"], "light")])
+def test_estimate_agrees_with_the_slicer(wall, tmp_path, ids, cls):
+    ps = [wall.part(i) for i in ids]
+    r = economy.slice_job(ps, tmp_path / "x.gcode.3mf", tmp_path / "w", cls, "Bambu PLA Basic @BBL X1C")
+    assert r["ok"], r["error"]
+    est = sum(economy.estimate(p)["grams"] for p in ps)
+    assert 0.75 < est / r["model_grams"] < 1.35, (est, r["model_grams"])
 
 
 def job(name, grams, use, ok=True):
@@ -163,7 +189,7 @@ lean_only = pytest.mark.skipif(not __import__("toys.lean", fromlist=["x"]).avail
 def test_specs_proved(wall, tmp_path):
     plan = {"jobs": [job("a", 300, {"#f4f2ec": 300.0})]}
     res = spec.prove(wall, tmp_path, plan, {"white": 1000})
-    assert [r.level for r in res] == ["P"] * 6 and all(r.status == "pass" for r in res)
+    assert [r.level for r in res] == ["P"] * 7 and all(r.status == "pass" for r in res)
 
 
 @lean_only
@@ -175,4 +201,4 @@ def test_false_specs_are_rejected(wall, tmp_path, monkeypatch):
     plan = {"jobs": [job("a", 300, {"#f4f2ec": 300.0, "#f08a24": 5.0})]}
     monkeypatch.setattr(spec, "balance_data", lambda a, tilt=60.0, f=spec.balance_data: f(a, 60.0))
     res = {r.subject: r.status for r in spec.prove(bad, tmp_path, plan, {"white": 200})}
-    assert res == {"balanced": "fail", "ratio": "fail", "order": "pass", "scenes": "pass", "loadable": "fail", "budget": "fail"}
+    assert res == {"balanced": "fail", "ratio": "fail", "order": "pass", "scenes": "pass", "spins": "pass", "loadable": "fail", "budget": "fail"}

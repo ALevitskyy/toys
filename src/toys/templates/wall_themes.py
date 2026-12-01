@@ -229,7 +229,7 @@ def _caterpillar():
         return [("white", ring(15.5, 10.5))] if k % 2 else [("green", ring(15.5, 10.5))]
     return Theme("Caterpillar", "The gears themselves are one long caterpillar", "white", ("green", "white"), ("orange", "green"), "green", "green", "green", "orange", "green",
                  "orange", "black", "white", ("green", "orange"), cap_outline=lambda k: circle(23) if k < N - 1 else
-                 soft(unary_union([circle(23), *(LineString([(s * 8, 16), (s * 13, 28)]).buffer(2.4) for s in (-1, 1)), *(circle(4.2, s * 13.5, 28.5) for s in (-1, 1))]), 0.8),
+                 soft(unary_union([circle(23), *(LineString([(s * 8, 14), (s * 12, 24)]).buffer(2.4) for s in (-1, 1)), *(circle(4.0, s * 12.5, 25.0) for s in (-1, 1))]), 0.8),
                  cap_art=art, gear_art=lambda k: [], apron_top=top,
                  apron_art=[("white", at(leaf(26, 9), x, z, 1, r)) for x, z, r in ((-200, -78, 20), (-160, -84, -30), (-118, -76, 15), (96, -80, -20), (140, -76, 25), (186, -84, -15))],
                  crest_shape=band(leaves), crest_art=veins)
