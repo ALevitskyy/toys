@@ -54,7 +54,7 @@ def test_artwork_stays_on_the_panel_and_does_not_overlap(style):
 
 
 def test_parts_are_sound_and_unique(wall):
-    assert len(wall.parts) == len({p.id for p in wall.parts}) == 56
+    assert len(wall.parts) == len({p.id for p in wall.parts}) == 62
     for p in wall.parts:
         assert p.mesh.is_watertight and manifold(p.mesh).status().name == "NoError", p.id
         for _, m in p.inlay:
@@ -136,8 +136,35 @@ def test_every_theme_builds_sound_parts_in_owned_colours(theme):
             assert p.mesh.is_watertight and p.mesh.body_count == 1, p.id
             for _, m in p.inlay:
                 assert (manifold(m) - manifold(p.mesh)).volume() < 0.05, p.id
-    moving = [p for p in a.parts if p.id.startswith("cap")]
-    assert max(p.placed.bounds[1, 2] for p in moving) + g.HANG < 40, "a cap being lifted off must stay below the turning letters"
+    for k in range(6):                                  # caps fit one way only: no other turn brings the posts into the holes
+        ang = sorted(g.THEMES[theme]().posts)
+        gaps = [(b - a_) % 360 for a_, b in zip(ang, ang[1:] + ang[:1])]
+        assert gaps not in (gaps[1:] + gaps[:1], gaps[2:] + gaps[:2])
+
+
+def test_caps_come_upright_with_the_name(wall):
+    for u in (0, 6, 12, 18):
+        assert np.allclose(wall.mechanism.poses(u)["cap_3"], np.eye(4), atol=1e-9)
+    assert not np.allclose(wall.mechanism.poses(3)["cap_3"], np.eye(4), atol=0.1)
+
+
+def test_art_is_not_cut_by_seams_or_hidden_by_feet():
+    """Learned from the critic: a sliced moon or flower looks like a print fault."""
+    for name, make in g.THEMES.items():
+        th = make()
+        area = {"crest": th.crest_shape}
+        for c, poly in th.crest_art:
+            for q in getattr(poly, "geoms", [poly]):
+                if q.is_empty:
+                    continue
+                assert q.difference(area["crest"].buffer(-1.39)).area < 0.03 * q.area, (name, "crest art leaves its outline", q.centroid.coords[0])
+                assert q.bounds[0] > 1.5 or q.bounds[2] < -1.5, (name, "crest art on the seam", q.centroid.coords[0])
+        for c, poly in th.apron_art:
+            for q in getattr(poly, "geoms", [poly]):
+                if not q.is_empty:
+                    assert not (max(abs(q.bounds[0]), abs(q.bounds[2])) > 168 and q.bounds[1] < g.FOOT1), (name, "apron art behind a foot", q.centroid.coords[0])
+                    tops = [th.apron_top(x) for x in np.linspace(q.bounds[0], q.bounds[2], 9)]
+                    assert q.bounds[3] < max(min(tops), -44 if abs(q.centroid.x) < 90 else -999) - 1.2 or th.apron_extra is not None, (name, "apron art cut by the hill line", q.centroid.coords[0])
 
 
 def test_strength_estimate_warns_when_pushed_hard(wall):

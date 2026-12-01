@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import trimesh
 
 from . import ROOT, economy, gallery, mechanism, preview, spec
 from .models import Assembly
@@ -46,6 +47,10 @@ def pictures(a: Assembly, d: Path, video: bool = True) -> list[Path]:
               "5-front": {"u": n, "azim": -90, "elev": 3}, "6-side-low": {"u": n, "azim": -140, "elev": 8}, "7-back": {"u": n, "azim": 62, "elev": 18},
               "8-above": {"u": n, "azim": -100, "elev": 48},
               "9-closeup": {"u": 2.5, "azim": -112, "elev": 14, "focus": [p.id for p in a.parts if p.id in ("crank", "gear_2", "gear_3", "gear_4", "cap_3", "cap_4", "foot_middle")]}}
+    if a.mechanism and any(p.id == "crank" for p in a.parts):      # the moment the user worried about: the crank at its lowest
+        c = a.part("crank").placed
+        low = min(np.arange(0, 1, 1 / 36), key=lambda u: trimesh.transform_points(c.vertices, a.mechanism.poses(float(u))["crank"])[:, 2].min())
+        stills["a-crank-down"] = {"u": float(low), "azim": -125, "elev": 5, "focus": [p.id for p in a.parts if p.id in ("crank", "foot_middle", "cap_3", "cap_4")]}
     us = None
     if video and a.mechanism:
         us = [0.0] * 16 + [k / 20 for k in range(1, int(n) * 20 + 1)] + [n] * 30 + [n + k / 10 for k in range(1, int(n) * 10 + 1)] + [2 * n] * 30
@@ -61,7 +66,7 @@ def add(project: str, iteration: int, design: str, template: str, params: dict, 
     d = gallery.save(project, iteration, design, template, p.model_dump(), label, facts(a, t.__module__.replace(".", "/")),
                      brief.read_text(encoding="utf8") if brief.exists() else "")
     pictures(a, d, video)
-    preview.sheet([(f.stem, f) for f in sorted(d.glob("[1-9]-*.png"))], d / "sheet.png", 3, f"{design}, iteration {iteration}", 640)
+    preview.sheet([(f.stem, f) for f in sorted(d.glob("[1-9a]-*.png"))], d / "sheet.png", 3, f"{design}, iteration {iteration}", 640)
     return d
 
 

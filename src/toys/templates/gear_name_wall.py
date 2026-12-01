@@ -42,7 +42,7 @@ WEB0, WEB1 = -24.8, -14.8                   # front gears, front and back of the
 RING = -LOCK - 0.25                         # back of the locking ring
 CRANK = (0.0, -math.sqrt(54.7**2 - 12**2))    # crank axis (x, z)
 COMP = (-48.0, CRANK[1])                    # intermediate wheel
-BACK0, BACK1 = 37.5, 42.0
+BACK0, BACK1, BEAM_BACK = 37.5, 40.9, 45.0
 FOOT0, FOOT1, FLOOR, XL, SEAM, ZTOP = -120.0, -86.0, -106.0, 230.0, 18.0, 138.4
 PIN, WALL = 8.0, 6.0
 BEAM_PINS = (-144, -72, 72, 144)
@@ -241,21 +241,31 @@ def T(x=0.0, y=0.0, z=0.0):
     return m
 
 
-def spool_holes():
-    return unary_union([disc(5.2, 20.5 * math.cos(a), 20.5 * math.sin(a)) for a in np.arange(6) * math.pi / 3 + math.pi / 6])
+POST_R = 22.2
 
 
-def gear(even: bool, grow: float):
+def posts(angles):
+    """Where a cap presses into its gear. The gaps between the three posts differ, so it fits one way only."""
+    return [(POST_R * math.cos(math.radians(a)), POST_R * math.sin(math.radians(a))) for a in angles]
+
+
+@functools.lru_cache(maxsize=None)
+def _gear_blank(even: bool, grow: float):
     """Front gear centred on the y axis at the start of its slot. Odd gears are mirror images, half a tooth round."""
-    outline = affinity.rotate(gear_outline(TEETH, MOD, 0.0), 0 if even else 7.5, (0, 0))
+    outline = affinity.rotate(gear_outline(TEETH, MOD), 0 if even else 7.5, (0, 0))
     web = outline.difference(disc(6.5 + 0.3))
     e = 0.8
-    small = web.buffer(-e, join_style="round", quad_segs=3)
-    g = ey(web, WEB0 + e, WEB1) + ey(small, WEB0, WEB1) + ey(web.buffer(-e / 2, quad_segs=3), WEB0 + e / 2, WEB1)
+    g = ey(web, WEB0 + e, WEB1) + ey(web.buffer(-e, quad_segs=3), WEB0, WEB1) + ey(web.buffer(-e / 2, quad_segs=3), WEB0 + e / 2, WEB1)
     b = gear_back(grow)
-    g = g + (b if even else b.mirror((1, 0, 0)))
-    # timing arrow: a shallow dot near the rim that must point up when the toy is put together
-    return (g - ey(disc(2.2, 0, 28.5), WEB0 - 1, WEB0 + 1.0)).simplify(0.02)
+    return g + (b if even else b.mirror((1, 0, 0)))
+
+
+def gear(even: bool, grow: float, turn: float = 0.0, angles=(90, 210, 320)):
+    """As mounted: turned to its place in the sequence, with the holes for its cap drilled in world orientation."""
+    g = _gear_blank(even, grow).rotate((0, turn, 0))
+    for x, z in posts(angles):
+        g = g - ey(disc(3.0, x, z, 12), WEB0 - 1, WEB0 + 6.5)
+    return g.simplify(0.02)
 
 
 def prism(c: float):
@@ -287,7 +297,7 @@ def panel_blank(c: float):
 def jigsaw(gap: float):
     """Everything to the left of the seam (x, z)."""
     left = box(-400, -300, SEAM, 300)
-    for z in (-70, -35, 0, 30, 60, 90, 118):
+    for z in (-70, -35, 0, 32, 126):
         left = left.difference(Polygon([(SEAM + 1, z - 4), (SEAM - 5.5, z - 7), (SEAM - 5.5, z + 7), (SEAM + 1, z + 4)]))
     return left.buffer(-gap / 2, join_style="mitre")
 
@@ -297,18 +307,20 @@ def chassis(left: bool, c: float):
     ks = [k for k in range(N) if (gx(k) < SEAM) == left]
     sx = -1 if left else 1
     plate = box(-XL, FLOOR + 6, XL, ZTOP).intersection(side)
-    for x in map(gx, range(N)):                            # material nobody sees or needs: windows behind the letters and gears
-        if abs(x - SEAM) < 20:
-            plate = plate.difference(box(x + 4, 48, x + 20, 118).buffer(-4).buffer(4))
-        else:
-            plate = plate.difference(box(x - 20, 48, x + 20, 118).buffer(-4).buffer(4))
-        if not (x == gx(2) or x == gx(1) or x == gx(3)):
-            plate = plate.difference(box(x - 24, -74, x + 24, -24).buffer(-4).buffer(4))
+    for x in map(gx, range(N)):                            # the back is open: it shows the previous and next scene
+        plate = plate.difference(box(x - 26, 50, x + 26, 116).buffer(-5).buffer(5))
+    for x in (gx(0), gx(1), gx(4), gx(5)):                 # hidden behind the landscape
+        plate = plate.difference(box(x - 24, -91, x + 24, -67).buffer(-4).buffer(4))
+    for x in (-206, 206):                                  # for a strap or screw that keeps it from being pulled over
+        plate = plate.difference(disc(2.6, x, 92))
     out = ey(plate, BACK0, BACK1)
     wall = box(-XL, FLOOR + 6, -XL + WALL, ZTOP) if left else box(XL - WALL, FLOOR + 6, XL, ZTOP)
     out = out + ey(wall, WEB0, BACK1)
+    # a place to hold it: (y, z); its roof closes at 45 degrees or steeper, so it needs no support
+    grip = Polygon([(-7, 85), (19, 59), (27, 74), (27, 96), (19, 111)])
+    out = out - ex(grip.buffer(-3).buffer(3), *((-XL - 1, -XL + WALL + 1) if left else (XL - WALL - 1, XL + 1)))
     out = out + ey(box(-XL, FLOOR + 6, XL, FLOOR + 14).intersection(side), -8.4, BACK1)            # bottom rib
-    out = out + ey(box(-30, FLOOR + 6, 158, FLOOR + 20).intersection(side), 12.0, BACK1)             # rib for the middle pin
+    out = out + ey(box(-46, FLOOR + 6, 158, FLOOR + 20).intersection(side), 12.0, BACK1)             # rib for the middle pin
     ends = box(-XL, FLOOR + 6, -164, FLOOR + 20) if left else box(164, FLOOR + 6, XL, FLOOR + 20)       # for the end pins
     out = out + ey(ends, 12.0, BACK1)
     out = out + ey(box(SEAM - 13, FLOOR + 6, SEAM + 10, 13).intersection(side), 12.0, BACK1)         # seam flange
@@ -317,7 +329,7 @@ def chassis(left: bool, c: float):
         block = box(x - 12, -12, x + 12, 14.6).intersection(side)
         out = out + ey(block, 7.5, BACK1) + ey(box(x - 8, 4, x + 8, 11.5), -8.4, BACK1)
         out = out + ey(disc(8, x), WEB1 + 0.4, BACK1) + ey(disc(6.5, x), WEB0 - 0.5, BACK1)
-        out = out + ey(box(x - 3.4, -3.4, x + 3.4, 3.4), -28.9, WEB0) + ycone(5.4, 3.4, -30.5, -28.5, x, 0) + ey(disc(5.4, x), -31.2, -30.5)
+        out = out + ey(box(x - 3.4, -3.4, x + 3.4, 3.4), -28.9, WEB0) + ycone(5.4, 3.4, -30.4, -28.6, x, 0) + ey(disc(5.4, x), -30.8, -30.4)
         out = out - ez(Point(x, 0).buffer(5.0 + c, quad_segs=16), 7.0, 20)
     if left:
         for (x, z), end in ((COMP, WEB0 + 1), (CRANK, -33.0)):
@@ -342,13 +354,14 @@ ARM = 27.0
 def crank():
     pin = gear_outline(12, 2.0, 0.3)
     bore = disc(5.5 + 0.3)
-    arm = unary_union([disc(13), disc(11, ARM), disc(13, -24), Polygon([(-24, -12.5), (0, -12.5), (ARM, -10.8), (ARM, 10.8), (0, 12.5), (-24, 12.5)])])
+    arm = unary_union([disc(11.5), disc(9, ARM), disc(9.5, -17), Polygon([(-17, -9.4), (0, -11.4), (ARM, -8.9), (ARM, 8.9), (0, 11.4), (-17, 9.4)])])
     body = ey(pin, -4, 4) + ey(disc(9), -36.5, 0)
     for k in range(4):                                     # rounded front edge
         body = body + ey(arm.buffer(-0.5 * k, quad_segs=6), -42.5 - 0.5 * k, -36.0)
-    knob = ycone(8.5, 10.0, -72, -43, ARM, 0)
-    for k in range(1, 5):
-        knob = knob + ey(disc(8.5 - 0.35 * k * k / 2, ARM), -72 - 0.6 * k, -71.9)
+    profile = [(-43, 7.0), (-56, 7.0), (-60, 8.6), (-64, 9.8), (-69, 10.4), (-73, 10.0), (-76, 8.8), (-78.2, 6.6)]     # a ball to hold
+    knob = ycone(7.0, 7.6, -56, -42, ARM, 0)
+    for (y0, r0), (y1, r1) in zip(profile[1:], profile[2:]):
+        knob = knob + ycone(r1, r0, y1, y0, ARM, 0)
     return (body + knob) - ey(bore, -33.4, 5)
 
 
@@ -358,9 +371,10 @@ APRON_SEAM = 24.3
 def apron(left: bool, c: float, th: Theme):
     """The landscape behind the gears. Its U-shaped slots keep the middle wheel and the crank on their pegs."""
     zs = np.linspace(-XL + WALL + 1.5, XL - WALL - 1.5, 500)
-    p = Polygon([(zs[0], CH0 + 0.2), *[(x, min(max(th.apron_top(x), -88.0), 8.0)) for x in zs], (zs[-1], CH0 + 0.2)])
+    p = Polygon([(zs[0], CH0 + 0.2), *[(x, min(max(th.apron_top(x), -88.0), 6.0)) for x in zs], (zs[-1], CH0 + 0.2)])
+    p = p.union(th.apron_extra) if th.apron_extra is not None else p
     p = p.difference(unary_union([disc(34.6, gx(k)) for k in range(N)]))
-    plate = box(-92, CH0 + 0.2, 26, -44)                   # always tall enough here to hold wheel and crank
+    plate = box(-94, CH0 - 40, 94, -44).buffer(-16).buffer(16, quad_segs=16).intersection(box(-94, CH0 + 0.2, 94, 0))   # holds wheel and crank
     p = p.union(plate)
     for (x, z), rad in ((COMP, 21.9 + 0.6), (CRANK, 9.0 + 0.5)):
         p = p.difference(disc(rad, x, z)).difference(box(x - rad, z, x + rad, 60))
@@ -372,15 +386,14 @@ def apron(left: bool, c: float, th: Theme):
 
 def beam(left: bool, c: float, crest: bool = False):
     x0, x1 = (-XL - 4, -0.1) if left else (0.1, XL + 4)
-    yz = box(WEB0 - 1.7, Z1 + 0.6, 46, ZTOP + 4.2)
-    b = cube(x0, x1, WEB0 - 1.7, 46, Z1 + 0.6, ZTOP + 4.2)
+    b = cube(x0, x1, WEB0 - 1.7, BEAM_BACK, Z1 + 0.6, ZTOP + 4.2)
     e = 2.0
-    for y, s in ((WEB0 - 1.7, 1), (46, -1)):
+    for y, s in ((WEB0 - 1.7, 1), (BEAM_BACK, -1)):
         b = b - ex(Polygon([(y - s, ZTOP + 4.2 - e), (y + s * e, ZTOP + 5.2), (y - s, ZTOP + 5.2)]), x0 - 1, x1 + 1)
     b = b - cube(-XL - c, XL + c, BACK0 - c, BACK1 + c, 0, ZTOP + 0.2)
     xs = (-XL - c, -XL + WALL + c) if left else (XL - WALL - c, XL + c)
     b = b - cube(*xs, WEB0 - c, BACK1 + c, 0, ZTOP + 0.2)
-    keep = unary_union([box(-400, -15, 400, -11), box(-400, 8, 400, 12), *(disc(11, gx(k)) for k in range(N)),
+    keep = unary_union([box(-400, -18, 400, -11), box(-400, 8, 400, 12), *(disc(11, gx(k)) for k in range(N)),
                         *(box(q - 8, -26, q + 8, 60) for q in BEAM_PINS), *(box(gx(k) - 2, -60, gx(k) + 2, 60) for k in range(N))])
     inside = box(max(x0, -XL + WALL) + 4, -24, min(x1, XL - WALL) - 4, 33).difference(keep)
     b = b - ez(inside.buffer(-1).buffer(1), 0, ZTOP + 1.4)
@@ -390,10 +403,10 @@ def beam(left: bool, c: float, crest: bool = False):
     if crest:
         b = b + (cube(max(x0, -XL + WALL) + 1, min(x1, XL - WALL) - 1, -23, -12, Z1 + 6, ZTOP + 4.2) - ez(box(min(x0, x1), -15, max(x0, x1), -10), 0, Z1 + 6))
         g0, g1 = (-XL + WALL + 4, -8) if left else (8, XL - WALL - 4)
-        b = b - cube(g0 - c, g1 + c, -20.0 - c, -15.0 + c, ZTOP - 3.0, ZTOP + 9)
+        b = b - cube(g0 - c, g1 + c, -20.0 - c, -15.0 + c, ZTOP - 6.0, ZTOP + 9)
     h = PIN / 2 + 0.2
     for x in (q for q in BEAM_PINS if (q < 0) == left):
-        b = b - ey(box(x - h, 131 - h, x + h, 131 + h), -20.3, 60)
+        b = b - ey(box(x - h, 131 - h, x + h, 131 + h), -12.3, 60)
     return b
 
 
@@ -417,9 +430,7 @@ def _pockets(b, s_in, c):
 def foot_end(left: bool, c: float):
     s = -1 if left else 1
     x0, x1 = sorted((s * 236.0, s * 170.0))
-    b = _foot_body(x0, x1, -95, 88, -34, 52)
-    for y0, y1 in ((-82, -48),):
-        b = b - ez(box(x0 + 14, y0, x1 - 14, y1).buffer(-5).buffer(5), FOOT0 - 1, FOOT0 + 40)
+    b = _foot_body(x0, x1, -90, 106, -32, 50)
     lo, hi = sorted((s * (XL + c), s * (XL - WALL - c)))
     inner = sorted((s * (XL + c), s * 160))
     b = _pockets(b, inner, c) - cube(lo, hi, WEB0 - c, BACK1 + c, CH0 - 0.2, 0)
@@ -428,43 +439,57 @@ def foot_end(left: bool, c: float):
 
 
 def foot_mid(c: float):
-    x0, x1 = -20.0, 56.0
-    b = _foot_body(x0, x1, -19, 88, -19, 52)
+    x0, x1 = -38.0, 38.0
+    b = _foot_body(x0, x1, -19, 100, -19, 50) - cube(x0 - 1, x1 + 1, -30, 2, -93, 0)
     b = _pockets(b, (x0 - 1, x1 + 1), c)
     h = PIN / 2 + 0.2
     return b - ex(box(22 - h, -93 - h, 22 + h, -93 + h), x0 - 1, x1 + 1)
 
 
-CAP0, CAP1, HANG = -25.6, -34.6, 9.0                       # back and front of a cap; how far it slides down to lock
+CAP0, CAP1, HANG = WEB0 - 0.2, -34.8, 9.0                  # back and front of a cap; how far a keeper slides down to lock
 
 
-def cap(outline: Polygon):
-    """Hangs on the peg by a keyhole in its back, so nothing shows from the front. Centred on the y axis."""
+def keeper():
+    """Hangs on the square neck of the peg and stands still: it keeps the gear on. The cap covers it and so locks it."""
+    p = disc(17.5, seg=32).difference(unary_union([disc(6.0, 0, -HANG), box(-3.75, -HANG, 3.75, 3.75)]))
+    return ey(p, -28.4, -25.5)
+
+
+def cap(outline: Polygon, angles=(90, 210, 320)):
+    """The picture on a gear. Three posts press into the gear, so it turns with it. Centred on the y axis."""
     e = 1.0
     body = ey(outline, CAP1 + e, CAP0)
     for k in range(4):
         body = body + ey(outline.buffer(-e + e * k / 4, quad_segs=6), CAP1 + e * k / 4, CAP0)
-    entry = ey(disc(6.0, 0, -HANG), -31.9, 0)
-    head = ycone(5.9, 3.9, -30.4, -28.4, 0, 0) + ey(disc(5.9), -31.9, -30.4)
-    undercut = M.hull(head + head.translate((0, 0, -HANG)))
-    neck = ey(box(-3.75, -HANG, 3.75, 3.75), -31.0, 0)
-    return (body - entry - undercut - neck).simplify(0.005)
+    body = body - ey(disc(18.6, seg=32), -31.6, 0)
+    for x, z in posts(angles):
+        body = body + ey(disc(2.9, x, z, 12), CAP0 - 1, WEB0 + 5.2) + ycone(2.9, 2.4, WEB0 + 5.2, WEB0 + 5.8, x, z)
+    return body.simplify(0.005)
 
 
 def crest_piece(th: Theme, left: bool):
     x0, x1 = (-XL - 4, -0.15) if left else (0.15, XL + 4)
     p = th.crest_shape.intersection(box(x0, 0, x1, 400))
     p = max(getattr(p, "geoms", [p]), key=lambda g: g.area)
-    tongue = box(-XL + WALL + 4, ZTOP - 2.6, -8, ZTOP + 4.5) if left else box(8, ZTOP - 2.6, XL - WALL - 4, ZTOP + 4.5)
+    tongue = box(-XL + WALL + 4, ZTOP - 5.6, -8, ZTOP + 4.5) if left else box(8, ZTOP - 5.6, XL - WALL - 4, ZTOP + 4.5)
     return p, ey(p.union(tongue), -20.0, -15.0) + ey(p.buffer(-0.6), -20.0, -15.0)
 
 
 def pin_solid(c: float, axis: str, at):
     h = PIN / 2 - c / 2 + 0.1
     oct_ = Polygon([(-h, -h + 1), (-h + 1, -h), (h - 1, -h), (h, -h + 1), (h, h - 1), (h - 1, h), (-h + 1, h), (-h, h - 1)])
+    head = box(-h, -7, 7, 7).buffer(-1.5).buffer(1.5)        # flush on the bed side, so it prints lying down
     if axis == "y":
-        return ey(affinity.translate(oct_, at[0], at[1]), -20.0, 46.0)
-    return ex(affinity.translate(oct_, at[0], at[1]), *at[2])
+        return ey(affinity.translate(oct_, at[0], at[1]), -12.0, BEAM_BACK) + ey(affinity.translate(head, at[0], at[1]), BEAM_BACK + 0.3, BEAM_BACK + 5.0) \
+            + ey(affinity.translate(oct_, at[0], at[1]), BEAM_BACK - 1, BEAM_BACK + 1)
+    x0, x1 = at[2]
+    out = ex(affinity.translate(oct_, at[0], at[1]), x0, x1)
+    if min(abs(x0), abs(x1)) < 100:                          # the middle one: its hole goes right through, push it out with another pin
+        return out
+    side = 1 if abs(x1) > abs(x0) else -1
+    e = x1 if side > 0 else x0
+    head = affinity.translate(box(-7, -7, h, 7).buffer(-1.5).buffer(1.5), at[0], at[1])
+    return out + ex(head, *sorted((e + side * 0.3, e + side * 5.0))) + ex(affinity.translate(oct_, at[0], at[1]), *sorted((e - side, e + side)))
 
 
 class GearNameWall:
@@ -499,7 +524,7 @@ class GearNameWall:
         add(part("chassis_right", chassis(False, c), "back_down", C[th.frame]), [(0, -120, 0)], "Press the right half down into the jigsaw seam.")
         x, z = COMP
         cp = compound().rotate((0, mesh_offsets()["comp"], 0)).translate((x, 0, z))
-        add(part("middle_wheel", cp, "back_down", C[th.prism]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
+        add(part("middle_wheel", cp, "back_down", C[th.wheel]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
         ck = crank().rotate((0, mesh_offsets()["crank"], 0)).translate((CRANK[0], 0, CRANK[1]))
         add(part("crank", ck, "back_down", C[th.crank], supports_ok=True), [(0, -90, 0)], "Slide the crank onto its peg.")
         for left in (True, False):
@@ -512,12 +537,12 @@ class GearNameWall:
         add(part("foot_right", foot_end(False, c), "up", C[th.feet]), [(0, 0, -80)], "Put on the right foot.")
         add(part("pin_foot_left", pin_solid(c, "x", (22, -93, (-236, -170))), "back_down", C[th.feet]), [(-90, 0, 0)], "Lock the left foot with a pin.")
         add(part("pin_foot_right", pin_solid(c, "x", (22, -93, (170, 236))), "back_down", C[th.feet]), [(90, 0, 0)], "Lock the right foot with a pin.")
-        add(part("pin_foot_middle", pin_solid(c, "x", (22, -93, (-12, 56))), "back_down", C[th.feet]), [(90, 0, 0)], "Lock the middle foot with a pin.")
+        add(part("pin_foot_middle", pin_solid(c, "x", (22, -93, (-30, 38))), "back_down", C[th.feet]), [(110, 0, 0)], "Lock the middle foot with a pin.")
         body = prism(c)
         for k in range(N):
             w = T(gx(k))
             add(part(f"prism_{k + 1}", body, "flip", C[th.prism], w), [(0, 0, 150)], "Lower the prism until its foot drops into the hole.", held=1.0)
-        faces = wall_art.faces(p.name, p.font or th.font, p.letter_style or th.style, th.lowercase, N)
+        faces = wall_art.faces(p.name, p.font or th.font, p.letter_style or th.style, th.lowercase, N, th.cat_style)
         blank = panel_blank(c)
         kinds = ("pattern", "name", "caterpillar")
         for k in range(N):
@@ -545,15 +570,20 @@ class GearNameWall:
             add(part(f"pin_beam_{x}".replace("-", "m"), pin_solid(c, "y", (x, 131)), "side", C[th.frame]), [(0, 90, 0)], "Lock the beam with a pin from the back.")
         for k in range(N):
             even = k % 2 == 0
-            w = T(gx(k)) @ Ry((1 if even else -1) * -60 * k)
-            pt = part(f"gear_{k + 1}", gear(even, 0.25), "front_down", C[th.gears[k % 2]], w)
-            art = [(q, affinity.rotate(x, 0)) for q, x in th.gear_art(k)]
-            add(inlay(pt, art, WEB0, disc(30.9, seg=48).difference(disc(24.5)).difference(disc(3.4, 0, 28.5)), w), [(0, -60, 0)],
-                f"Slide on gear {k + 1} with its dot at {((12 - k * 2) if even else k * 2) % 12 or 12} o'clock.")
+            turn = (1 if even else -1) * -60 * k
+            pt = part(f"gear_{k + 1}", gear(even, 0.25, turn, th.posts), "front_down", C[th.gears[k % 2]], T(gx(k)))
+            number = affinity.translate(wall_art.digit(k + 1, 8.0), 0, 13.0)
+            ink = "white" if th.gears[k % 2] in ("black", "blue", "green") else "black"
+            add(inlay(pt, [*th.gear_art(k), (ink, number)], WEB0, disc(30.9, seg=48).difference(disc(7.5)), T(gx(k))), [(0, -60, 0)],
+                f"Slide on gear {k + 1} so that its number stands upright at the top.")
         for k in range(N):
-            o = th.cap_outline(k)
-            pt = part(f"cap_{k + 1}", cap(o), "front_down", C[th.cap[k % 2]], T(gx(k)))
-            add(inlay(pt, th.cap_art(k), CAP1, o.buffer(-1.6), T(gx(k))), [(0, 0, HANG), (0, -60, 0)], f"Hang cap {k + 1} on its peg and slide it down.")
+            add(part(f"keeper_{k + 1}", keeper(), "front_down", C[th.prism], T(gx(k))), [(0, 0, HANG), (0, -60, 0)],
+                f"Hang keeper {k + 1} on its peg and let it slide down.")
+        for k in range(N):
+            o = unary_union([th.cap_outline(k), disc(22.4, seg=32), *(disc(4.6, x, z) for x, z in posts(th.posts))])
+            pt = part(f"cap_{k + 1}", cap(o, th.posts), "front_down", C[th.cap[k % 2]], T(gx(k)))
+            add(inlay(pt, th.cap_art(k), CAP1, o.buffer(-1.6), T(gx(k))), [(0, -60, 0)],
+                f"Press cap {k + 1} into its gear. It fits one way only: if it is not upright, the gear is set wrong.")
         if th.crest_shape is not None:
             for left in (True, False):
                 poly, man = crest_piece(th, left)
@@ -561,9 +591,9 @@ class GearNameWall:
                 add(inlay(pt, th.crest_art, -20.0, poly.buffer(-1.4)), [(0, 0, 70)], "Push the crest into the groove of the beam.", held=1.0)
         a = Assembly("gear-name-wall", parts, steps, self.min_age_months, notes=[
             "Made to be watched, with an adult turning the crank. The open gears can pinch small fingers.",
-            "Gears must be put on with their dots as shown, or the letters appear in the wrong order.",
+            "Fit gears in the starting position. All numbers and all caps upright means the order is right.",
             "Panels, caps, gears, landscape and crest carry 0.6 mm inlays in other colours, printed face down on the bed.",
-            "Caps hang by gravity: turned upside down, the toy sheds them (each is too big to swallow)."])
+            "Caps are held by three posts in a close fit; a strong pull takes them off, and then the gear can come off too."])
         a.mechanism = mechanism()
         return a
 
@@ -593,7 +623,7 @@ def mechanism():
         out = {}
         for k in range(N):
             s = 1 if k % 2 == 0 else -1
-            out[f"gear_{k + 1}"] = Ry(s * 60 * u, (gx(k), 0, 0))
+            out[f"gear_{k + 1}"] = out[f"cap_{k + 1}"] = Ry(s * 60 * u, (gx(k), 0, 0))
             turn = Rz(s * (prism_angle(60 * (u - k)) if u > k else 0), (gx(k), 0, 0))
             for pid in (f"prism_{k + 1}", f"pattern_{k + 1}", f"name_{k + 1}", f"caterpillar_{k + 1}"):
                 out[pid] = turn
@@ -639,4 +669,4 @@ def strength(a: Assembly, push: float = 15.0, arm: float = ARM, limit: float = 4
 
 def station(grow: float = 0.25):
     """One gear and one prism, for the drive-and-lock check."""
-    return gear(True, grow), union(foot(), ez(disc(5.0), 8.6, 16.0))
+    return _gear_blank(True, grow), union(foot(), ez(disc(5.0), 8.6, 16.0))

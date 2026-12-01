@@ -15,3 +15,11 @@ judging. Each lesson: the rule, then (source). User reactions outrank everything
 - A cavity in a part usually *costs* filament; windows and thinner plates save it. (EC2)
 
 ## From critiques
+- The most decorated part should be the part that moves. If the eye-catcher stands still while plain parts turn, the surprise is lost. (i02, static caps)
+- Do not draw a thing that should move on a part that stands still. (i02, wheels on fixed pegs)
+- Pattern belongs on what moves; what stands still should be calm, or the eye goes to the wrong place. (i02)
+- The part the hand must find gets the strongest accent colour, never the colour of what is behind it. (i02, white and black cranks)
+- Flat artwork must be checked on the assembled toy: covered by a foot, cut by a seam or nearer than about 1.4 mm to an outline it looks like a print fault. Now machine-checked. (i02)
+- If the title names a creature, the creature must be recognizable without the title. (i02, snail garden without snails)
+- Every part meant to come off needs something to grip; every part not meant to come off needs more than gravity. (i02)
+- Check every letter of the actual name against its look-alikes (I/l/1, O/0) in the chosen font and case. (i02)
