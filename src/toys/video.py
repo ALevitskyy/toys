@@ -22,9 +22,11 @@ def _font(size):
 def _caption(img: Image.Image, text: str) -> Image.Image:
     img = img.convert("RGB")
     w, h = img.size
-    bar = int(h * 0.11)
-    d = ImageDraw.Draw(img, "RGBA")
-    d.rectangle((0, h - bar, w, h), fill=(30, 34, 42, 225))
+    bar = int(h / 8) // 2 * 2
+    canvas = Image.new("RGB", (w, h + bar), (30, 34, 42))      # captions sit below the picture, never over it
+    canvas.paste(img, (0, 0))
+    img, h = canvas, h + bar
+    d = ImageDraw.Draw(img)
     size = int(bar * 0.46)
     while d.textlength(text, font=_font(size)) > w * 0.94 and size > 10:
         size -= 1
@@ -33,7 +35,7 @@ def _caption(img: Image.Image, text: str) -> Image.Image:
 
 
 def render(a: Assembly, scene: dict, out: Path, full: bool = True, res=(960, 540)) -> None:
-    scene = {**scene, "res": list(res), "mode": "full" if full else "stills", "frames_per_step": 26, "hold": 14, "turntable": 48}
+    scene = {**scene, "res": [res[0], res[1] * 8 // 9], "mode": "full" if full else "stills", "frames_per_step": 26, "hold": 14, "turntable": 48}
     shutil.rmtree(out / "frames", ignore_errors=True)
     f = out / "scene.json"
     f.write_text(json.dumps(scene), encoding="utf8")
@@ -114,10 +116,16 @@ def instructions(a: Assembly, rep: Report, title: str, out: Path) -> Path:
                 y += p.size[1] + 50
     img, d = page()
     y = para(d, "Before you give it to a child", M, 44)
-    y = para(d, "The computer proved that the intact parts are too big to swallow and that the toy can be assembled. "
-                "It cannot prove that a print will not break. Do these tests on the real thing:", y + 10, 25)
+    key = [r for r in rep.results if r.check in ("SF1", "AS2", "AS3")]
+    how = "failed" if any(r.status != "pass" for r in key) else "proved" if all(r.level == "P" for r in key) else "computed"
+    claim = {"failed": "DO NOT USE: the checks on swallowable parts or assembly did not pass. ",
+             "proved": "A machine-checked proof shows that the intact parts cannot fit the small-parts cylinder and that the "
+                       "toy can be assembled. ",
+             "computed": "Calculations (not machine-checked proofs) show that the intact parts cannot fit the small-parts "
+                         "cylinder and that the toy can be assembled. "}[how]
+    y = para(d, claim + "Nothing here shows that a print will not break. Do these tests on the real thing:", y + 10, 25)
     for t in rep.physical_tests:
-        y = para(d, "☐  " + t if False else "-  " + t, y + 8, 24)
+        y = para(d, "-  " + t, y + 8, 24)
     y = para(d, "Not checked", y + 24, 34)
     for t in rep.not_checked + a.notes:
         y = para(d, "-  " + t, y + 6, 22, "#444")

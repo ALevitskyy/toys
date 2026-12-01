@@ -1,5 +1,7 @@
 """Sabotage the checks one at a time, in a scratch copy, and see whether the test suite notices.
 A surviving mutant means a check could silently break. Usage: python scripts/mutation_audit.py"""
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +39,7 @@ M = [  # file, original, sabotaged
     ("checks.py", "varying == [s.varies], \"C\"", "True, \"C\""),
     ("checks.py", "ok = np.ptp(steps) < 1e-6 and steps.min() >= s.min_step", "ok = True"),
     ("checks.py", "verdict = \"pass\" if all(r.status in (\"pass\", \"warn\") for r in res) else \"fail\"", "verdict = \"pass\""),
+    ("checks.py", "if lo <= d <= hi:", "if False:"),
     ("fit.py", "reach = 2 * radius * np.sin(min(half.sum(), np.pi) / 2)", "reach = -5.0"),
     ("fit.py", "if best >= 0:", "if False:"),
     ("motion.py", "return plane(t, u, best[1], oo, ee) if best and best[0] > 0 else None",
@@ -57,22 +60,33 @@ def main() -> int:
         shutil.copy(ROOT / "pyproject.toml", w)
         for name in ("test_interfaces.py", "test_roundtrip.py", "test_sandbox.py", "test_lean.py"):
             (w / "tests" / name).unlink()
-        shutil.copy(ROOT / "tests" / "test_lean.py", w / "tests")
+        def failures(tests: list[str]) -> int:
+            """Number of failed tests; -1 if the run itself broke (which must never count as 'caught')."""
+            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-n", "10", "-p", "no:cacheprovider", *tests], cwd=w,
+                               capture_output=True, text=True, encoding="utf8", errors="replace",
+                               env={**os.environ, "PYTHONPATH": str(w / "src")})
+            if r.returncode == 0:
+                return 0
+            m = re.search(r"(\d+) failed", r.stdout)
+            return int(m[1]) if m else -1
+
+        fast, slow = ["tests/test_bad_toys.py", "tests/test_certificate.py", "tests/test_pure.py"], ["tests/test_templates.py"]
+        if failures(fast) or failures(slow):
+            print("the unmodified code does not pass; nothing can be concluded")
+            return 2
+        print("baseline passes", flush=True)
         for i, (f, a, b) in enumerate(M):
             src = w / "src" / "toys" / f
             text = src.read_text(encoding="utf8")
             if a not in text:
-                print(f"STALE    {f}: {a[:60]}")
+                print(f"STALE    {f}: {a[:60]}", flush=True)
                 survived.append((f, a))
                 continue
             src.write_text(text.replace(a, b, 1), encoding="utf8")
-            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-n", "10", "-p", "no:cacheprovider", "tests"], cwd=w,
-                               capture_output=True, text=True, encoding="utf8", errors="replace",
-                               env={**__import__("os").environ, "PYTHONPATH": str(w / "src")})
+            n = failures(fast) or failures(slow)
             src.write_text(text, encoding="utf8")
-            killed = r.returncode == 1
-            print(f"{'caught  ' if killed else 'SURVIVED'} {i + 1:2d}/{len(M)} {f}: {a[:70]}", flush=True)
-            if not killed:
+            print(f"{'caught  ' if n > 0 else 'SURVIVED' if n == 0 else 'BROKEN  '} {i + 1:2d}/{len(M)} {f}: {a[:70]}", flush=True)
+            if n <= 0:
                 survived.append((f, a))
     print(f"{len(M) - len(survived)} of {len(M)} sabotages caught")
     return 1 if survived else 0

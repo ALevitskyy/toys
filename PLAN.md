@@ -1,6 +1,35 @@
 # Toy generator: project plan
 
-Status: draft for review, 2026-12-01. Nothing is built yet except a throwaway feasibility spike (section 2).
+Status: 2026-12-01. Section 0 says what is built; the rest is the plan it follows.
+
+## 0. Status
+
+Decided: Bambu P1S with AMS (256 mm bed), youngest child 6 months, family use only, US rules, Latin and Cyrillic names.
+
+| Milestone | State | Notes |
+|---|---|---|
+| M0 Skeleton | Done | |
+| M1 First toy | Software done | **Nothing has been printed.** Clearances are defaults until you print `toys calibrate` |
+| M2 LLM loop | Done, not measured | MCP server, sandbox. The 40-prompt evaluation in `eval/` has not been run |
+| M3 Assembly | Mostly | AS1-AS5 done. AS6, AS7 and snap joints not built |
+| M4 Video | Done | "Someone else builds it from the video" needs a person |
+| M5 Blender | Done | Panel scripts were exercised headless through the same commands; the panel itself needs a human look |
+| M6 Lean | Choking, plan and motion proved | T3 comes with T4 (surfaces). T5 and solids-from-surfaces are not formalised |
+| M7 Free-form | Works on two designs | `designs/`: take-apart car and egg-and-cup |
+| M8 UI | Done | `toys web`, local only |
+
+Templates built: interlocking discs, ring stacker, object permanence box, shape sorter, name puzzle.
+Not built from the roadmap: knobbed cylinders, gear board, map puzzle.
+Checks not built: SF7 (cup seal), SF9 (strength), AS6, AS7, PR9; ASTM F963 clauses listed in every report.
+
+### What a 6-month-old changes
+
+- The discs and the stacker are the only templates offered from 6 months; the others state a later age.
+- Babies mouth everything. Printed layers trap saliva and bacteria, and makers of filament advise against printed
+  [teethers and toys for prolonged mouthing](https://wiki.polymaker.com/polymaker-products/more-about-our-products/safety-in-3d-printing/child-and-toy-safety).
+  Treat these as supervised toys, wash them, and retire them early. PETG is sliced by default because PLA is brittle.
+- The harshest federal abuse test applies (10 drops from 1.37 m); every report lists it.
+- No rattle: 16 CFR 1510 has its own fixture, whose dimensions are only in a drawing we could not read.
 
 ## 1. Goal and verdict
 
@@ -303,28 +332,47 @@ These reuse the same geometry engine and are what would set this project apart.
 | MO4 | **Graspable:** knob size suits the age band | C |
 | MO5 | Simple, realistic, uncluttered look | H |
 
-## 7. Where Lean fits
+## 7. Verification: Lean, a model checker, or a solver?
 
-Proving a CAD kernel or slicer correct is out of reach. Instead, **untrusted Python searches for a
-certificate and a small verified Lean program checks it.** A bug in Python can then cause a rejected toy but not a wrongly approved one.
+Use each where it fits. The pattern throughout is **untrusted search, trusted check**: ordinary Python looks for a
+certificate, and a small verified program decides whether to believe it. A bug in the search can only reject a good toy.
 
-Mesh coordinates are snapped to a 1 µm integer grid, so Lean works in exact arithmetic with no rounding.
-
-| Theorem | Says | Difficulty |
+| Question | Right tool | Why |
 |---|---|---|
-| T1 | Accepted certificate ⇒ the part fits the cylinder in **no** position or orientation | Medium; do first |
-| T2 | Accepted plan ⇒ every part is placed exactly once, in a valid order | Easy |
-| T3 | Accepted certificate ⇒ two meshes do not overlap (separating planes over pieces) | Medium |
-| T4 | Accepted certificate ⇒ a straight insertion path is collision-free | Medium to hard; reduces to T3 on the swept shape |
-| T5 | Mesh is closed and consistently oriented | Easy |
+| Can this part fit the choking cylinder, in any position? | **Lean** certificate | Infinitely many positions, so testing cannot settle it |
+| Does anything collide along the assembly path? | **Lean** certificate | Continuous motion; same reason |
+| Is the assembly order complete? Every partial assembly safe? | Lean, small enough to enumerate | A model checker (TLA+, NuSMV) would also do, but adds a tool for a problem with few states |
+| Wrong piece, wrong hole | Branch and bound with a proven bound | Level C today; same certificate idea would reach P |
+| Printable? | Layer-by-layer induction | Each layer rests on the one below. It *is* a transition system, checked directly at level C |
+| Interacting mechanisms (latches, locks, sequential puzzles) | **Model checker** | Discrete states and unlocking orders; worth adding when such toys exist |
+| Parameter feasibility ("is any size legal?") | **SMT solver** | Good at finding a value or a counterexample |
+| Strength, adhesion, hygiene | None of these | Physics and chemistry: test it |
 
-T3 may come almost free: [verified-3d-mesh-intersection](https://github.com/schildep/verified-3d-mesh-intersection)
-is an MIT-licensed Lean 4 kernel proving `solid(intersect A B) = solid A ∩ solid B`. Its author reports about 24 s for two
-70k-triangle meshes, which is fast enough for our parts. It is recent and needs our own evaluation.
+**Measured comparison** on the real choking problem (exact arithmetic, Z3 against the certificate search):
 
-Trust still rests on the Lean compiler, the mesh loader, the printer, and whether the theorem says what we mean. Lean says nothing about strength or print quality.
+| Part | Z3 | Certificate search |
+|---|---|---|
+| Letters with straight edges | usually under 1 s; one took 17 s | under 0.1 s |
+| O and S (curved) | no answer after 50 s | 0.03 s |
+| Can a separate program check the answer? | Not in the form we used it | Yes, by the Lean kernel |
 
-Lean is **not on the critical path**. Checks ship at level C first and are upgraded to P; the interface is the same.
+Can safety standards be encoded? The geometric ones, yes: the small-parts cylinder is encoded exactly, slant included
+(`lean/ToyCert.lean`, a six-line definition a person can compare with the regulation). Performance tests such as drop,
+torque and tension cannot be, short of a validated physical model.
+
+What is proved (no `sorry`; axioms only `propext`, `Classical.choice`, `Quot.sound`):
+
+| Theorem | File | Says | Trusts |
+|---|---|---|---|
+| `check_sound` | ToyCert.lean | Certificate accepted ⇒ no rotation, reflection or translation puts the part in the cylinder | Lean kernel |
+| `chk_sound` | Motion.lean | Certificate accepted ⇒ during the whole straight motion no point of one surface touches the other | Kernel for the theorem, compiler for running it |
+| `plan_complete` | per toy | Every part is placed exactly once | Lean kernel |
+
+Parts are certified 3% smaller than drawn, so an undersized print is still covered. Each connected body is certified
+separately: the letter Ї has two loose dots that a whole-part check would have waved through.
+
+Not proved: that surfaces which never touch imply solids that never overlap (standard topology, not formalised); that the
+mesh Lean saw is the one printed (the file is hashed, the printer is not); anything about material.
 
 ## 8. Blender round trip
 
@@ -359,17 +407,17 @@ Track first-pass rate, rounds to pass, wrong approvals (target: zero), cost and 
 
 ## 10. Ideas and sources
 
-Do **not** bulk-scrape model sites. MakerWorld's [terms](https://makerworld.com/en/user-agreement) appear to prohibit robots, spiders and page-scraping
-(seen in search results; the page blocked direct reading). Printables' terms could not be read either. A permissive `robots.txt`, which both have, does not override terms.
+`ideas.py` searches Wikimedia Commons (pictures, scanned books) and GitHub (open-source parametric models) through their
+public APIs, and records the licence of each entry. It downloads a file only on request and only under a licence that
+allows reuse. Third-party code is a reference and is never run.
 
-Instead:
+Best find: the **public-domain 1910s Montessori apparatus catalogue and manual**, which describe the original materials.
 
-- A curated `ideas/` catalogue: link, licence, age band, skill taught, mechanism, dimensions. No copied meshes or images.
-- Photos you take or supply: the LLM extracts mechanism and proportions, then we design our own geometry.
-- Official APIs and public-domain or CC0/CC-BY sources, with the licence recorded per entry.
-- Ordinary web search, a page at a time, for published Montessori material descriptions.
+MakerWorld's [terms](https://makerworld.com/en/user-agreement) appear to prohibit robots and page-scraping, and it, Thingiverse's
+developer pages and Printables' terms all refused automated reading, so none is visited. If you find a model there, send the
+picture, or download the file yourself under its licence. Thingiverse has an API, but it needs a token you would create.
 
-Classic Montessori materials are generic educational concepts and good ground for original designs. Avoid brand names, characters and distinctive commercial shapes.
+Avoid brand names, characters and distinctive commercial shapes; the mechanisms themselves are generic.
 
 ### Template roadmap
 
@@ -428,12 +476,9 @@ M4, M5 and M6 are independent of one another once M3 is done (T1 and T5 need onl
 8. **Curriculum mode:** propose the next toy by age and skill.
 9. **Sharing or selling:** accounts, licence tracking and formal compliance testing.
 
-## 14. Decisions needed
+## 14. What only you can do next
 
-| # | Question | Assumed until you say otherwise |
-|---|---|---|
-| 1 | Which printer, and do you have a multi-colour unit? | Bambu A1, 0.4 mm nozzle, 256 mm bed, PLA; one plate per colour always offered |
-| 2 | Youngest child to design for? | 18–36 months, small-parts rule on for everything |
-| 3 | Family use, or giving away and selling? | Family use only |
-| 4 | US or EU rules? | US numbers, since they are public |
-| 5 | Alphabets for names? | Latin and Cyrillic |
+1. Print `toys calibrate`, find your snug and loose clearances, and pass them as parameters.
+2. Print the interlocking discs first: two parts, about 1.3 hours in total, and the right age.
+3. Run the physical tests in the report before the child gets anything.
+4. Compare `SmallPartsCylinder` in `lean/ToyCert.lean` with Figure 1 of 16 CFR 1501.4. The proof is only as good as that definition.

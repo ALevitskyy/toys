@@ -83,6 +83,7 @@ sc.camera = co
 sc.render.engine = "BLENDER_EEVEE"
 sc.eevee.taa_render_samples = spec.get("samples", 12)
 sc.view_settings.view_transform = "Standard"
+sc.view_settings.exposure = 0.45
 sc.render.resolution_x, sc.render.resolution_y = spec["res"]
 sc.render.image_settings.file_format = "PNG"
 home = {k: o.matrix_world.copy() for k, o in obs.items()}
@@ -124,6 +125,10 @@ def along(pts, t):
     return pts[-1]
 
 
+def drop_floor(points):
+    floor.location.z = min([lo.z] + [p.z for p in points]) - 0.2
+
+
 def render(path):
     sc.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
@@ -157,10 +162,12 @@ for s in spec["steps"]:
     bpy.context.view_layer.update()
     pts += corners(base, base.matrix_world)
 frame(pts)
+drop_floor(pts)
 render(outdir / "exploded.png")
 for k in obs:
     obs[k].matrix_world = home[k]
 frame(final)
+drop_floor(final)
 render(outdir / "finished.png")
 if mode == "full":
     n, hold = spec["frames_per_step"], spec["hold"]
@@ -175,6 +182,7 @@ if mode == "full":
         view = [c for q in done + [pid] for c in corners(obs[q], home[q])]
         view += [c + p for p in r for c in corners(obs[pid], home[pid])]
         frame(view + final)
+        drop_floor(view)
         for f in range(n if len(r) > 1 else 1):
             place(pid, along(r, (f + 1) / n) if len(r) > 1 else Vector((0, 0, 0)))
             render(outdir / "frames" / f"{index:05d}.png")
@@ -184,6 +192,7 @@ if mode == "full":
         timeline[-1][2] += hold
         done.append(pid)
     turn = spec["turntable"]
+    drop_floor(final)
     for f in range(turn):
         frame(final, azim=-62 + 360 * f / turn, pad=1.2)
         render(outdir / "frames" / f"{index:05d}.png")

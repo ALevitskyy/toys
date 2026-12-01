@@ -7,7 +7,8 @@ import tomllib
 import numpy as np
 import trimesh
 from manifold3d import JoinType
-from shapely.geometry import MultiPoint, Point
+from shapely import maximum_inscribed_circle
+from shapely.geometry import MultiPoint, Point, Polygon
 
 from . import ROOT, certificate, fit
 from .geom import manifold, mesh_hash
@@ -157,8 +158,13 @@ def certificates(a: Assembly) -> dict[str, certificate.Certificate | None]:
 
 
 def looks_round(m: trimesh.Trimesh) -> bool:
-    e = m.extents
-    return e.max() / e.min() < 1.25 and m.convex_hull.volume > 0.9 * np.pi / 6 * float(np.prod(e)) * 0.97         and m.convex_hull.volume < 0.62 * float(np.prod(e))
+    """Spherical, ovoid or ellipsoidal, as 16 CFR 1500.18(a)(17) defines a ball: in coordinates where the
+    bounding box is a cube, no hull corner sticks out past the sphere and most of the sphere is filled."""
+    hull = m.convex_hull
+    half = hull.extents / 2
+    far = float(np.linalg.norm((hull.vertices - hull.bounds.mean(0)) / half, axis=1).max())
+    filled = float(hull.volume / (4 / 3 * np.pi * np.prod(half)))
+    return far < 1.2 and filled > 0.85 and half.max() / half.min() < 2.5
 
 
 def solid_fraction(m: trimesh.Trimesh, pts: np.ndarray, r: float = 0.8, n: int = 80) -> np.ndarray:
@@ -182,6 +188,31 @@ def check_choking(certs) -> list[CheckResult]:
                  "each partial assembly contains a part that cannot fit, so neither can the assembly"
                  if allok else "some part is a hazard on its own"))
     return out
+
+
+def finger_traps(m: trimesh.Trimesh, lo: float = 5.0, hi: float = 13.0, deep: float = 8.0) -> list:
+    """Vertical holes 5 to 13 mm wide and at least `deep` mm long: wide enough for a small finger to enter,
+    narrow enough to hold it. (Our own rule; the ASTM clause could not be read.)"""
+    zs = np.arange(m.bounds[0, 2] + 1.0, m.bounds[1, 2] - 0.5, 2.0)
+    runs: list[list] = []
+    for z in zs:
+        s = m.section(plane_origin=[0, 0, z + 0.013], plane_normal=[0, 0, 1])
+        if s is None:
+            continue
+        s, _ = s.to_2D(to_2D=trimesh.transformations.translation_matrix([0, 0, -z]))
+        for poly in s.polygons_full:
+            for ring in poly.interiors:
+                c = maximum_inscribed_circle(Polygon(ring), tolerance=0.1)
+                d = 2 * c.length
+                if lo <= d <= hi:
+                    x, y = c.coords[0]
+                    for r in runs:
+                        if abs(r[0] - x) + abs(r[1] - y) < 3 and z - r[3] < 2.5:
+                            r[3] = z
+                            break
+                    else:
+                        runs.append([x, y, z, z, d])
+    return [(r[4], r[3] - r[2] + 2, (float(r[0]), float(r[1]), float((r[2] + r[3]) / 2))) for r in runs if r[3] - r[2] + 2 >= deep]
 
 
 def check_safety(a: Assembly, prof: dict, certs) -> list[CheckResult]:
@@ -211,6 +242,11 @@ def check_safety(a: Assembly, prof: dict, certs) -> list[CheckResult]:
                          suggestion="Ease with sandpaper; hidden edges inside sockets are harmless." if share >= 0.05 else None))
         else:
             out.append(R("SF4", p.id, True, "C", "no edges sharper than 125 degrees"))
+        trap = finger_traps(m)
+        out.append(R("SF6", p.id, "pass" if not trap else "warn", "C",
+                     "no deep holes between 5 and 13 mm" if not trap else
+                     f"a hole about {trap[0][0]:.1f} mm wide and at least {trap[0][1]:.0f} mm deep could trap a finger",
+                     location=trap[0][2] if trap else None))
         hv = m.convex_hull.vertices
         hv = hv[rng.choice(len(hv), size=min(120, len(hv)), replace=False)]
         f = float(solid_fraction(m, hv).min())

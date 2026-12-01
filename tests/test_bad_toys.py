@@ -131,3 +131,23 @@ def test_round_peg_passes_a_larger_round_hole():
     assert fit.cannot_pass(peg, ring * 21)[0] is False
     assert fit.cannot_pass(peg, ring * 18)[0] is True
     assert Point(0, 0).buffer(1).area < np.pi
+
+
+def test_round_things_are_recognised_and_others_are_not():
+    ball, egg = trimesh.creation.icosphere(3, 20), trimesh.creation.icosphere(3, 20)
+    egg.apply_scale((1, 1, 1.5))
+    lopsided = trimesh.creation.icosphere(3, 20)
+    lopsided.vertices[:, :2] *= (1 + 0.15 * lopsided.vertices[:, 2:] / 20)
+    for m in (ball, egg, lopsided):
+        assert checks.looks_round(m)
+    prism_ = trimesh.creation.cylinder(radius=30, height=55, sections=3)
+    for m in (trimesh.creation.box((50, 50, 50)), trimesh.creation.cylinder(radius=26, height=52, sections=64), prism_,
+              trimesh.creation.cylinder(radius=35, height=14, sections=64)):
+        assert not checks.looks_round(m)
+
+
+@pytest.mark.parametrize("d,want", [(3, "pass"), (9, "warn"), (20, "pass")])
+def test_finger_trap_holes(d, want):
+    p = Part("plate", Box(80, 80, 20, align=MIN) - Pos(0, 0, -1) * Cylinder(d / 2, 30, align=MIN))
+    rep = checks.run(toy(p), "test", {})[0]
+    assert next(r for r in rep.results if r.check == "SF6").status == want
