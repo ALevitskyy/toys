@@ -1,0 +1,8 @@
+.venv/
+.tools/
+out/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+lean/.lake/
+lean/build/

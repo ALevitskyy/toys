@@ -1,0 +1,26 @@
+# Read-only for the LLM. Changing this file changes profile_hash and voids earlier reports.
+[printer]
+name = "Bambu Lab P1S, 0.4 mm nozzle, AMS"
+bed = [256.0, 256.0, 256.0]
+bed_margin = 3.0
+
+[print]
+min_feature = 1.2           # mm, structural walls
+overhang_deg = 45.0
+bridge = 10.0               # mm, longest unsupported span
+layer = 0.2
+min_bed_area = 150.0        # mm2
+
+[safety]
+# 16 CFR 1501.4 cylinder is encoded in certificate.py and, as the specification, in lean/ToyCert.lean
+small_ball_hole = 44.45     # 16 CFR 1500.18(a)(17): 1.75 in
+edge_fill_min = 0.30        # share of a 0.8 mm ball around an edge that is solid; a raw 90-degree edge is 0.25
+point_fill_fail = 0.06
+
+[assembly]
+min_gap = 0.08
+max_ground_gap = 1.0
+
+[montessori]
+grasp_min = 12.0
+grasp_max_small_side = 80.0
