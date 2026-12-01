@@ -1,4 +1,5 @@
 import Mathlib.Tactic
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
 /-! Common-sense specifications: balance, gear ratio, order of the letters, spools, filament budget.
 Each has a SPEC a person should read, a small checker, and a proof that the checker is right. -/
@@ -139,6 +140,32 @@ theorem spells_in_order (places : Nat) (hp : 0 < places) (j k : Nat) (hj : j ≤
 /-- SPEC: driver tooth counts times places equals driven tooth counts. -/
 def OneTurnOnePlace (drivers driven : List Nat) (places : Nat) : Prop := drivers.prod * places = driven.prod
 instance (a b : List Nat) (p : Nat) : Decidable (OneTurnOnePlace a b p) := inferInstanceAs (Decidable (_ = _))
+
+/-! ## Nothing that spins can reach the floor.  Micrometres; the axis is horizontal. -/
+
+structure Spin where
+  axis : Int      -- height of the axis
+  radius : Int    -- every point of the part is within this distance of the axis
+  clear : Int     -- required distance from the floor (more where a hand must fit)
+
+/-- SPEC: whatever the angle, every point of the part stays at least `clear` above the floor. -/
+def ClearsFloor (floor : Int) (p : Spin) : Prop :=
+  ∀ x z θ : ℝ, x ^ 2 + z ^ 2 ≤ (p.radius : ℝ) ^ 2 →
+    (floor : ℝ) + p.clear ≤ p.axis + (x * Real.sin θ + z * Real.cos θ)
+
+def clears (floor : Int) (p : Spin) : Bool := decide (0 ≤ p.radius ∧ floor + p.clear ≤ p.axis - p.radius)
+
+theorem clears_sound {floor : Int} {ps : List Spin} (h : ps.all (clears floor) = true) :
+    ∀ p ∈ ps, ClearsFloor floor p := by
+  intro p hp x z θ hr
+  have hb := List.all_eq_true.mp h p hp
+  simp only [clears, decide_eq_true_eq] at hb
+  have h0 : (0 : ℝ) ≤ p.radius := by exact_mod_cast hb.1
+  have h1 : (floor : ℝ) + p.clear ≤ p.axis - p.radius := by exact_mod_cast hb.2
+  have hs : (x * Real.sin θ + z * Real.cos θ) ^ 2 ≤ (p.radius : ℝ) ^ 2 := by
+    nlinarith [sq_nonneg (x * Real.cos θ - z * Real.sin θ), Real.sin_sq_add_cos_sq θ, sq_nonneg x, sq_nonneg z]
+  have := (abs_le_of_sq_le_sq' hs h0).1
+  linarith
 
 /-! ## Spools and filament.  Colours are numbers; a job is one print: its colours and milligrams of each. -/
 

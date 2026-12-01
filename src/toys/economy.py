@@ -31,7 +31,7 @@ MIN_WALL = 4.0                 # a cavity must leave at least this much material
 
 
 def kind(p: Part) -> str:
-    return "strong" if re.match(r"(gear|crank|middle_wheel|pin|keystone|keeper|bar)", p.id) else "light"
+    return "strong" if re.match(r"(gear|crank|middle_wheel|pin|cap)", p.id) else "light"
 
 
 def estimate(p: Part) -> dict:

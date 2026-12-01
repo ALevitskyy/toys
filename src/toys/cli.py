@@ -144,6 +144,39 @@ def cmd_record(a):
         print(d.parent.name, json.dumps(record.summary(ev), ensure_ascii=False))
 
 
+def cmd_gallery(a):
+    from . import dossier, gallery, preview
+    vs = gallery.versions(a.project)
+    if a.action == "list":
+        print(gallery.table(sorted(vs, key=lambda v: -(v["score"] or 0))))
+    elif a.action == "best":
+        print(gallery.table(gallery.best(a.project, a.per)))
+    elif a.action == "show":
+        v = gallery.find(a.names[0])
+        print(json.dumps({k: v[k] for k in ("design", "label", "params", "score", "remaining_gain", "commit", "facts", "critiques")}, indent=1, ensure_ascii=False))
+        print("
+".join(str(f) for f in sorted(v["dir"].glob("*.*"))))
+    elif a.action == "compare":
+        items = [(f"{gallery.ref(v)}  {v['score'] or ''}", v["dir"] / "3-name.png") for v in map(gallery.find, a.names)]
+        print(preview.sheet(items, gallery.HOME / "compare.png", 2, "Side by side"))
+    elif a.action == "pick":
+        print(json.dumps(gallery.pick(a.names[0], a.comment or ""), indent=1, ensure_ascii=False))
+    elif a.action == "build":
+        print(dossier.build_old(gallery.find(a.names[0])))
+    elif a.action == "check":
+        print(json.dumps(dossier.full_check(gallery.find(a.names[0])).get("check_problems"), indent=1))
+    elif a.action == "critique":
+        print(gallery.add_critique(gallery.find(a.names[0])["dir"], json.loads(Path(a.names[1]).read_text(encoding="utf8"))))
+    elif a.action == "page":
+        print(dossier.page(a.project))
+    elif a.action == "add":
+        params = {}
+        for kv in a.set or []:
+            k, _, v = kv.partition("=")
+            params[k] = v
+        print(dossier.add(a.names[0], a.iteration, a.names[1], a.template, params, a.label or a.names[1]))
+
+
 def main(argv=None) -> int:
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf8", errors="replace")
@@ -173,6 +206,10 @@ def main(argv=None) -> int:
         (["--port"], dict(type=int, default=8766)),
         (["--agent"], dict(choices=["claude", "none"], default="claude", help="claude: runs the local claude command and uses your plan")))
     add("record", cmd_record, "list recorded design conversations", (["transcript"], dict(nargs="?", help="import a Claude Code transcript")))
+    add("gallery", cmd_gallery, "saved design versions: see, compare, pick",
+        (["action"], dict(choices=["list", "best", "show", "compare", "pick", "build", "check", "critique", "page", "add"])), (["names"], dict(nargs="*")),
+        (["--project"], {}), (["--per"], dict(choices=["iteration", "design"], default="iteration")), (["--comment"], {}),
+        (["--iteration"], dict(type=int)), (["--template"], dict(default="gear-name-wall")), (["--set"], dict(action="append")), (["--label"], {}))
     a = p.parse_args(argv)
     try:
         return a.fn(a) or 0

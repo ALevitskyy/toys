@@ -124,6 +124,14 @@ def lean_source(a: Assembly, plan: dict | None, owned: dict[str, float]) -> tupl
         claims["toy_ratio"] = f"tooth counts {drivers} driving {driven}: one turn of the crank moves the machine on by exactly one letter"
         claims["toy_order"] = "letters appear strictly left to right, one per turn, none twice"
         claims["toy_scenes"] = f"after any number of complete rounds all {n} places show the same scene, for ever"
+    if m is not None and m.spins:
+        from .mechanism import radius
+        floor = math.floor(min(p.placed.bounds[0, 2] for p in a.parts) * 1000)
+        rows = [(math.floor(z * 1000), math.ceil(radius(a.part(q), x, z) * 1000) + 1, math.ceil(c * 1000)) for q, x, z, c in m.spins]
+        s += [f"def spins : List Spin := {_bodies(rows)}",
+              f"theorem toy_spins : ∀ p ∈ spins, ClearsFloor ({floor}) p := clears_sound (by decide +kernel)", "#print axioms toy_spins", ""]
+        claims["toy_spins"] = (f"at every angle, all {len(rows)} turning wheels and the crank stay clear of the floor "
+                               f"(wheels {min(c for *_, c in m.spins):g} mm, knob {max(c for *_, c in m.spins):g} mm so that knuckles fit)")
     if plan and plan["jobs"] and all(j["ok"] for j in plan["jobs"]):
         good = [j for j in plan["jobs"] if j["ok"]]
         cols = {c: i for i, c in enumerate(dict.fromkeys(c for j in good for c in j["use"]))}
@@ -154,7 +162,7 @@ def prove(a: Assembly, out: Path, plan: dict | None = None, owned: dict[str, flo
     seen = set(re.findall(r"'(\w+)' (?:depends on axioms|does not depend)", log)) - bad
     broken = _failed(src, log)
     res = []
-    trust = {"toy_balanced": " (volumes and centroids taken from the meshes)", "toy_budget": " (weights taken from the slicer)",
+    trust = {"toy_balanced": " (volumes and centroids taken from the meshes)", "toy_spins": " (radii taken from the meshes)", "toy_budget": " (weights taken from the slicer)",
              "toy_loadable": " (colours taken from the slicer)"}
     for i, (name, text) in enumerate(claims.items()):
         ok = name in seen and name not in broken

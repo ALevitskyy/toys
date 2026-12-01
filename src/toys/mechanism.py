@@ -19,6 +19,7 @@ class Mechanism:
     shows: list = field(default_factory=list)      # (text, steps, parts that must face the viewer)
     min_tilt: float = 15.0
     gears: tuple | None = None                     # tooth counts (drivers, driven) from the crank to the last stage
+    spins: list = field(default_factory=list)      # (part, axis x, axis z, required distance from the floor) about y
     estimates: Callable | None = None              # rough strength figures, level H
 
 
@@ -82,6 +83,12 @@ def support_angle(parts):
     return best[0], best[1], com, float(h), float(vol.sum())
 
 
+def radius(p, ax: float, az: float) -> float:
+    """Distance of the farthest point of a part from an axis parallel to y."""
+    v = p.placed.vertices
+    return float(np.hypot(v[:, 0] - ax, v[:, 2] - az).max())
+
+
 def _sample(mans: dict, m: Mechanism):
     """Overlapping pairs in evenly spaced positions, skipping pairs that never move."""
     moving, ids, hits = set(m.poses(0.5)), list(mans), {}
@@ -131,6 +138,11 @@ def check(a) -> list:
         ps = m.poses(u)
         ok = all(np.allclose((ps[q] @ a.part(q).pose)[:3, 2], [0, 1, 0], atol=1e-6) for q in front)   # faces print downward
         out.append(R("ME4", text, ok, "C", f"after {u:g} turns of the crank {'they are all' if ok else 'not all are'} in front"))
+    floor = min(p.placed.bounds[0, 2] for p in a.parts)
+    for pid, ax, az, need in m.spins:
+        low = az - radius(a.part(pid), ax, az) - floor
+        out.append(R("ME8", pid, low >= need, "C", f"its lowest point in any position is {low:.1f} mm above the floor (needs {need:g} mm"
+                     + (", room for knuckles)" if need >= 20 else ")"), measured=low, limit=need))
     ang, way, _, h, _ = support_angle(a.parts)
     out.append(R("ME5", "balance", ang >= m.min_tilt, "C", f"stands until tilted {ang:.0f} degrees (weakest: {way}); centre of mass "
                  f"{h:.0f} mm above the floor, all parts taken as equally dense", measured=ang, limit=m.min_tilt))

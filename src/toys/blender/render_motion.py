@@ -131,7 +131,7 @@ for name, s in spec.get("stills", {}).items():
     floor.hide_render = bool(ids)
     if wall:
         wall.hide_render = math.sin(math.radians(s.get("azim", -104))) > 0
-    aim(s.get("azim", -104), s.get("elev", 12), ids)
+    aim(s.get("azim", -104), s.get("elev", 12), set(s.get("focus", [])) or ids, 1.25 if s.get("focus") else 1.1)
     shot(outdir / f"{name}.png")
 for items in obs.values():
     for o, _, _ in items:
