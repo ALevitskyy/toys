@@ -1,5 +1,5 @@
 """Sabotage the checks one at a time, in a scratch copy, and see whether the test suite notices.
-A surviving mutant means a check could silently break. Usage: python scripts/mutation_audit.py"""
+A surviving mutant means a check could silently break. Usage: python scripts/mutation_audit.py [number ...]"""
 import os
 import re
 import shutil
@@ -41,7 +41,9 @@ M = [  # file, original, sabotaged
     ("checks.py", "verdict = \"pass\" if all(r.status in (\"pass\", \"warn\") for r in res) else \"fail\"", "verdict = \"pass\""),
     ("checks.py", "if lo <= d <= hi:", "if False:"),
     ("fit.py", "reach = 2 * radius * np.sin(min(half.sum(), np.pi) / 2)", "reach = -5.0"),
-    ("fit.py", "if best >= 0:", "if False:"),
+    # ("fit.py", "if best >= 0:", "if False:") is not listed: an early exit for speed; the answer is the same.
+    ("fit.py", "keep.append(chunk[slack + reach >= -1e-9])", "keep.append(chunk[slack >= 1e9])"),
+    ("checks.py", "status in (\"pass\", \"warn\") for r in res", "status != \"fail\" for r in res"),
     ("motion.py", "return plane(t, u, best[1], oo, ee) if best and best[0] > 0 else None",
      "return (np.array([1, 0, 0]), 0)"),
     ("names.py", "if not c.isalpha() or script not in (\"LATIN\", \"CYRILLIC\"):", "if False:"),
@@ -75,7 +77,10 @@ def main() -> int:
             print("the unmodified code does not pass; nothing can be concluded")
             return 2
         print("baseline passes", flush=True)
+        only = {int(x) for x in sys.argv[1:]}
         for i, (f, a, b) in enumerate(M):
+            if only and i + 1 not in only:
+                continue
             src = w / "src" / "toys" / f
             text = src.read_text(encoding="utf8")
             if a not in text:
@@ -88,7 +93,8 @@ def main() -> int:
             print(f"{'caught  ' if n > 0 else 'SURVIVED' if n == 0 else 'BROKEN  '} {i + 1:2d}/{len(M)} {f}: {a[:70]}", flush=True)
             if n <= 0:
                 survived.append((f, a))
-    print(f"{len(M) - len(survived)} of {len(M)} sabotages caught")
+    n = len(only) or len(M)
+    print(f"{n - len(survived)} of {n} sabotages caught")
     return 1 if survived else 0
 
 

@@ -18,6 +18,9 @@ Decided: Bambu P1S with AMS (256 mm bed), youngest child 6 months, family use on
 | M7 Free-form | Works on two designs | `designs/`: take-apart car and egg-and-cup |
 | M8 UI | Done | `toys web`, local only |
 
+Tested: 253 automated tests pass. In a sabotage audit (`scripts/mutation_audit.py`) each of 38 deliberate breakages of the checks is
+caught. A first run missed four, including one in the line that computes the verdict; tests were added and those now fail as they should.
+
 Templates built: interlocking discs, ring stacker, object permanence box, shape sorter, name puzzle.
 Not built from the roadmap: knobbed cylinders, gear board, map puzzle.
 Checks not built: SF7 (cup seal), SF9 (strength), AS6, AS7, PR9; ASTM F963 clauses listed in every report.

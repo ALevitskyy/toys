@@ -151,3 +151,38 @@ def test_finger_trap_holes(d, want):
     p = Part("plate", Box(80, 80, 20, align=MIN) - Pos(0, 0, -1) * Cylinder(d / 2, 30, align=MIN))
     rep = checks.run(toy(p), "test", {})[0]
     assert next(r for r in rep.results if r.check == "SF6").status == want
+
+
+@pytest.mark.parametrize("name", BAD)
+def test_bad_toy_gets_a_failing_verdict(name):
+    """The verdict is what people read and what every later stage gates on."""
+    assert checks.run(BAD[name][1](), "test", {})[0].verdict == "fail"
+
+
+def test_unknown_is_not_a_pass(monkeypatch):
+    real = checks.check_pedagogy
+    monkeypatch.setattr(checks, "check_pedagogy", lambda a, p: real(a, p) + [checks.R("X", "toy", "unknown", "C", "undecided")])
+    assert checks.run(toy(block()), "test", {})[0].verdict == "fail"
+
+
+def test_choking_is_checked_even_when_the_mesh_is_broken():
+    m = trimesh.creation.box((20, 20, 20))
+    rep = checks.run(toy(Part("x", None, mesh_override=trimesh.Trimesh(m.vertices, m.faces[:-1], process=False))), "test", {})[0]
+    assert any(r.check == "SF1" and r.status == "fail" for r in rep.results)
+
+
+def test_stalactite_between_two_walls_is_an_island():
+    """Hidden from the bridge rule, because it hangs inside a gap that could legally be bridged."""
+    walls = prism(box(-20, -20, -4, 20).union(box(4, -20, 20, 20)), 30, edge=0)
+    roof = prism(box(-20, -20, 20, 20), 6, edge=0).translate((0, 0, 29))
+    stalactite = prism(box(-1, -10, 1, 10), 15, edge=0).translate((0, 0, 15))
+    prof = checks.profile()
+    for solid, want in ((walls + roof, "pass"), (walls + roof + stalactite, "fail")):
+        p = Part("x", None, mesh_override=from_manifold(solid))
+        assert checks.overhangs(p, manifold(p.mesh), prof["print"]).status == want
+
+
+def test_overlap_volume_is_reported_for_a_part_inside_another():
+    rep = checks.run(toy(block("a", (90, 90, 60)), block("b", (70, 70, 20), pose=xform(z=20))), "test", {})[0]
+    hit = [r for r in rep.results if r.check == "AS1" and "overlap" in r.explanation]
+    assert hit and abs(hit[0].measured - 70 * 70 * 20) < 1
