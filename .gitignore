@@ -7,3 +7,6 @@ __pycache__/
 lean/.lake/
 lean/build/
 ideas/files/
+conversations/
+.claude/settings.local.json
+gallery/

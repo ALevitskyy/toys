@@ -1,0 +1,11 @@
+# What is on the shelf. Used by the spool and filament-budget specifications.
+[printer]
+ams_slots = 4
+filament_profile = "Bambu PLA Basic @BBL X1C"   # material not confirmed yet
+
+[spools]                     # grams left; assumed full 1 kg spools until weighed
+white = 1000
+black = 1000
+orange = 1000
+blue = 1000
+green = 1000

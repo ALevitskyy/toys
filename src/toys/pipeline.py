@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import OUT, blender, checks, lean, slicer, video
+from . import OUT, blender, checks, economy, lean, slicer, spec, video
 from .geom import mesh_hash
 from .models import Assembly, Report
 from .templates import TEMPLATES
@@ -134,17 +134,30 @@ def scene(b: Build) -> dict:
 def prove(b: Build, with_motion: bool = True) -> Build:
     if lean.available():
         lean.upgrade(b.report, b.assembly, b.certs, b.dir / "lean", with_motion)
+        if b.assembly.mechanism:
+            f = b.dir / "print" / "plan.json"
+            plan = {"jobs": json.loads(f.read_text(encoding="utf8"))} if f.exists() else None
+            _replace(b, "SP", spec.prove(b.assembly, b.dir / "lean", plan, spec.workshop()["spools"]))
         save_report(b)
     return b
+
+
+def _replace(b: Build, prefix: str, res: list) -> None:
+    b.report.results = [r for r in b.report.results if not r.check.startswith(prefix)] + res
+    if any(r.status in ("fail", "unknown") for r in res):
+        b.report.verdict = "fail"
 
 
 def slice_(b: Build) -> dict:
     if not slicer.available():
         return {}
-    res, stats = slicer.check(b.assembly, b.dir / "stl", b.dir / "print")
-    b.report.results = [r for r in b.report.results if r.check != "PR8"] + res
-    if any(r.status == "fail" for r in res):
-        b.report.verdict = "fail"
+    if any(p.inlay for p in b.assembly.parts):
+        stats = spec.slice_all(b.assembly, b.dir / "print", spec.workshop()["printer"]["filament_profile"])
+        res = spec.plan_results(stats, spec.workshop()["spools"])
+    else:
+        res, stats = slicer.check(b.assembly, b.dir / "stl", b.dir / "print")
+    _replace(b, "PR8", [r for r in res if r.check == "PR8"])
+    _replace(b, "EC", [r for r in res if r.check != "PR8"] + economy.check(b.assembly)[0])
     (b.dir / "print" / "summary.json").write_text(json.dumps(stats, indent=2), encoding="utf8")
     save_report(b)
     return stats
@@ -160,7 +173,7 @@ def render(b: Build, full: bool = True, res=(960, 540)) -> None:
 def everything(template: str, params: dict, slug: str | None = None) -> Build:
     b = build(template, params, slug)
     if b.report.verdict == "pass":
+        slice_(b)                # first: the Lean budget specification uses the sliced weights
         prove(b)
-        slice_(b)
         render(b)
     return b

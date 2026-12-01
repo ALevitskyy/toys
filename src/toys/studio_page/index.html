@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{TOKEN}}">
+<title>Toy studio</title>
+<link rel="stylesheet" href="/app.css">
+<body>
+<header><h1>Toy studio</h1><span id="session"></span><span id="state" role="status"></span></header>
+<main>
+  <section id="log" aria-live="polite"></section>
+  <aside><h2>What I think you want</h2><ul id="prefs"></ul></aside>
+</main>
+<form id="say">
+  <label for="text" class="hidden">Message or command</label>
+  <textarea id="text" rows="2" placeholder="Say anything: a wish, a correction, or a command such as &quot;make it smaller&quot;"></textarea>
+  <button>Send</button>
+</form>
+<dialog id="zoom"><button id="close" type="button">Close</button><div id="big"></div></dialog>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -46,6 +46,8 @@ def assembly_hash(a: Assembly) -> str:
     h = hashlib.sha256()
     for p in a.parts:
         h.update(p.id.encode() + mesh_hash(p.mesh).encode() + np.round(p.pose, 6).tobytes())
+        for colour, m in p.inlay:
+            h.update(colour.encode() + mesh_hash(m).encode())
     return h.hexdigest()
 
 
@@ -377,6 +379,9 @@ def run(a: Assembly, template: str, params: dict) -> tuple[Report, dict]:
     res = [r for p in a.parts for r in check_print(p, prof)]
     if all(r.status != "fail" for r in res if r.check in ("PR1", "PR1b")):
         res += check_safety(a, prof, certs) + check_assembly(a, prof) + check_pedagogy(a, prof)
+        if a.mechanism:
+            from . import mechanism
+            res += mechanism.check(a)
     else:
         res += check_choking(certs)
         res.append(R("GATE", "toy", False, "C", "later checks skipped: a mesh is not a valid solid"))

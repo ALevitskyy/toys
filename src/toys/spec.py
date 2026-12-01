@@ -1,0 +1,175 @@
+"""Common-sense specifications proved in Lean (lean/ToySpec.lean), and the print plan they talk about.
+
+What Lean proves is about the numbers in the generated file. Where those numbers come from (mesh volumes, the slicer)
+is trusted, and each report line says so.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from . import ROOT, economy, lean
+from .checks import R
+from .models import Assembly
+
+TILT = 15.0                          # degrees the toy must withstand
+INFILL_RANGE = (0.25, 1.0)           # each part may weigh anything from 25% to 100% of its solid mass
+WASTE = 0.20
+NAMES = {"#f4f2ec": "white", "#1b1b1d": "black", "#f08a24": "orange", "#2467b3": "blue", "#3f9b57": "green"}
+
+
+# ---- print plan ------------------------------------------------------------------------------------
+def jobs(a: Assembly) -> list[tuple[str, str, list]]:
+    """(name, class, parts): one print job per body colour and strength class; inlaid parts together."""
+    g: dict[tuple, list] = {}
+    for p in a.parts:
+        g.setdefault((p.colour, economy.kind(p), bool(p.inlay), p.supports_ok), []).append(p)
+    out = []
+    for (colour, cls, inlay, _), ps in g.items():
+        size = 9 if inlay else 40
+        for i in range(0, len(ps), size):
+            tag = "panels" if inlay else cls
+            out.append((f"{len(out) + 1}-{NAMES.get(colour, colour.strip('#'))}-{tag}", cls, ps[i:i + size]))
+    return out
+
+
+def slice_all(a: Assembly, out: Path, filament: str = "Bambu PLA Basic @BBL X1C") -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    plan = []
+    for name, cls, ps in jobs(a):
+        r = economy.slice_job(ps, out / f"{name}.gcode.3mf", out / "work", cls, filament)
+        raw = r.pop("raw", [])
+        r["changes"] = sum(p.get("filament_change_times", 0) for p in raw)
+        plan.append({"job": name, "class": cls, "parts": [p.id for p in ps], **r})
+    (out / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf8")
+    return {"jobs": plan}
+
+
+def workshop() -> dict:
+    return tomllib.loads((ROOT / "profiles" / "workshop.toml").read_text(encoding="utf8"))
+
+
+def plan_results(plan: dict, owned: dict[str, float] | None = None) -> list:
+    js = plan["jobs"]
+    out = [R("PR8", j["job"], j["ok"], "S", f"slices for the P1S: {j['grams']:.0f} g, {j['hours']:.1f} h, {j['plates']} plate(s), "
+             f"{j['changes']} filament changes" if j["ok"] else f"slicing failed: {j['error']}") for j in js]
+    good = [j for j in js if j["ok"]]
+    if len(good) < len(js) or not js:                       # totals over some of the prints would look better than they are
+        return out + [R("EC3", "print plan", "unknown", "S", "not every print could be sliced, so nothing can be said about totals")]
+    total, model = sum(j["grams"] for j in good), sum(j["model_grams"] for j in good)
+    waste = 1 - model / total if total else 0
+    out.append(R("EC3", "purge and prime waste", waste <= WASTE, "S", f"{total - model:.0f} of {total:.0f} g is flushed between colours "
+                 f"({waste:.0%})", measured=waste, limit=WASTE))
+    use: dict[str, float] = {}
+    for j in good:
+        for c, g in j["use"].items():
+            use[c] = use.get(c, 0) + g
+    for c, g in use.items():
+        have = (owned or {}).get(NAMES.get(c, c), 0)
+        out.append(R("EC4", f"{NAMES.get(c, c)} filament", "pass" if g <= have else "warn", "S", f"needs {g:.0f} g of {have:.0f} g on the shelf",
+                     measured=g, limit=have, suggestion=None if g <= have else "Print some hidden parts in another colour, or buy a spool."))
+    lo, hi = min((j["hours"] for j in good), default=0), max((j["hours"] for j in good), default=0)
+    out.append(R("EC5", "print time", "pass", "S", f"{sum(j['hours'] for j in good):.0f} h in {sum(j['plates'] for j in good)} plates; "
+                 f"jobs of {lo:.1f} to {hi:.1f} h"))
+    return out
+
+
+# ---- Lean ------------------------------------------------------------------------------------------
+def balance_data(a: Assembly, tilt: float = TILT):
+    from scipy.spatial import ConvexHull
+    bodies = []
+    for p in a.parts:
+        mg = p.mesh.volume * 1.25                                       # mm3 to mg if solid
+        c = np.round(p.placed.center_mass * 1000).astype(int)
+        bodies.append((int(math.floor(mg * INFILL_RANGE[0])), int(math.ceil(mg * INFILL_RANGE[1])), *map(int, c)))
+    z0 = min(p.placed.bounds[0, 2] for p in a.parts)
+    pts = np.vstack([p.placed.vertices[p.placed.vertices[:, 2] < z0 + 0.05][:, :2] for p in a.parts])
+    hull = ConvexHull(pts)
+    edges, zi = [], int(math.floor(z0 * 1000))
+    for nx, ny, off in hull.equations:                                 # outward normal: nx x + ny y + off <= 0
+        a_, b_ = int(round(nx * 1e6)), int(round(ny * 1e6))
+        k = int(math.ceil(math.tan(math.radians(tilt)) * 1e6)) + 2
+        c = int(math.floor(-off * 1e9)) - 400_000 + k * zi             # 0.4 um of slack covers the rounding of the normal
+        edges.append((a_, b_, k, c))
+    return edges, bodies
+
+
+def _bodies(bodies):
+    i = lambda x: f"({x})" if x < 0 else str(x)
+    return "[" + ", ".join("⟨" + ", ".join(i(x) for x in b) + "⟩" for b in bodies) + "]"
+
+
+def lean_source(a: Assembly, plan: dict | None, owned: dict[str, float]) -> tuple[str, dict[str, str]]:
+    m, claims = a.mechanism, {}
+    s = ["import ToySpec", "open ToySpec", "set_option maxRecDepth 100000", ""]
+    edges, bodies = balance_data(a)
+    s += [f"def edges : List Edge := {_bodies(edges)}", f"def bodies : List Body := {_bodies(bodies)}",
+          "theorem toy_balanced : Balanced edges bodies := balanced_sound (by decide +kernel)", "#print axioms toy_balanced", ""]
+    claims["toy_balanced"] = (f"stands on every slope up to {TILT:.0f} degrees, whatever the infill of each part "
+                              f"({INFILL_RANGE[0]:.0%} to {INFILL_RANGE[1]:.0%} of solid, independently)")
+    if m is not None and getattr(m, "gears", None):
+        drivers, driven = m.gears
+        n = m.steps
+        s += [f"theorem toy_ratio : OneTurnOnePlace {list(drivers)} {list(driven)} {n} := by decide", "#print axioms toy_ratio",
+              f"theorem toy_order : ∀ j k : Nat, j ≤ {n} → k < {n} → moved {n} j k = if k < j then 1 else 0 :=\n"
+              f"  fun j k hj hk => spells_in_order {n} (by decide) j k hj hk", "#print axioms toy_order",
+              f"theorem toy_scenes : ∀ s k : Nat, k < {n} → shown {n} {m.scenes} ({n} * s) k = s % {m.scenes} :=\n"
+              f"  fun s k hk => scene_complete {n} {m.scenes} (by decide) s k hk", "#print axioms toy_scenes", ""]
+        claims["toy_ratio"] = f"tooth counts {drivers} driving {driven}: one turn of the crank moves the machine on by exactly one letter"
+        claims["toy_order"] = "letters appear strictly left to right, one per turn, none twice"
+        claims["toy_scenes"] = f"after any number of complete rounds all {n} places show the same scene, for ever"
+    if plan and plan["jobs"] and all(j["ok"] for j in plan["jobs"]):
+        good = [j for j in plan["jobs"] if j["ok"]]
+        cols = {c: i for i, c in enumerate(dict.fromkeys(c for j in good for c in j["use"]))}
+        rows = ", ".join("⟨[" + ", ".join(f"({cols[c]}, {math.ceil(g * 1000)})" for c, g in j["use"].items()) + "]⟩" for j in good)
+        own = [cols[c] for c in cols if NAMES.get(c, c) in owned]
+        s += [f"def jobs : List Job := [{rows}]", f"theorem toy_loadable : Loadable 4 {own} jobs := by decide +kernel", "#print axioms toy_loadable"]
+        claims["toy_loadable"] = "every print needs at most 4 colours at once, all of them spools you own"
+        bud = ", ".join(f"({cols[c]}, {int(owned[NAMES[c]] * 1000)})" for c in cols if NAMES.get(c) in owned)
+        s += [f"theorem toy_budget : WithinBudget [{bud}] jobs := by decide +kernel", "#print axioms toy_budget", ""]
+        claims["toy_budget"] = "all prints together fit in " + ", ".join(f"{owned[NAMES[c]]:.0f} g {NAMES[c]}" for c in cols if NAMES.get(c) in owned)
+    return "\n".join(s), claims
+
+
+def prove(a: Assembly, out: Path, plan: dict | None = None, owned: dict[str, float] | None = None) -> list:
+    """Level P only for what Lean accepted; anything else is reported as a failure, never dropped."""
+    owned = owned or {}
+    src, claims = lean_source(a, plan, owned)
+    out = out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "Spec.lean"
+    f.write_text(src, encoding="utf8")
+    lean.build()
+    lake, env = lean._lake()
+    r = subprocess.run([lake, "env", "lean", str(f)], cwd=lean.LEAN_DIR, env=env, capture_output=True, text=True, encoding="utf8")
+    log = r.stdout + r.stderr
+    (out / "spec.log").write_text(log, encoding="utf8")
+    bad = {m[1] for m in re.finditer(r"'(\w+)' depends on axioms: \[([^\]]*)\]", log) if not {x.strip() for x in m[2].split(",")} <= lean.AXIOMS}
+    seen = set(re.findall(r"'(\w+)' (?:depends on axioms|does not depend)", log)) - bad
+    broken = _failed(src, log)
+    res = []
+    trust = {"toy_balanced": " (volumes and centroids taken from the meshes)", "toy_budget": " (weights taken from the slicer)",
+             "toy_loadable": " (colours taken from the slicer)"}
+    for i, (name, text) in enumerate(claims.items()):
+        ok = name in seen and name not in broken
+        res.append(R(f"SP{i + 1}", name.replace("toy_", ""), ok, "P" if ok else "C",
+                     text + trust.get(name, "") + ("; proved in Lean" if ok else ": Lean did NOT accept this")))
+    return res
+
+
+def _failed(src: str, log: str) -> set[str]:
+    """Names of theorems whose lines carry an error."""
+    lines, bad = src.split("\n"), set()
+    for m in re.finditer(r"Spec\.lean:(\d+):\d+: error", log):
+        for k in range(int(m[1]) - 1, -1, -1):
+            t = re.match(r"theorem (\w+)", lines[k])
+            if t:
+                bad.add(t[1])
+                break
+    return bad

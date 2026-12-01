@@ -29,6 +29,7 @@ class Part:
     source: Literal["brep", "mesh"] = "brep"
     mesh_override: trimesh.Trimesh | None = None
     cuts: list[Any] = field(default_factory=list)   # manifold solids removed from the mesh (lettering)
+    inlay: list[tuple[str, trimesh.Trimesh]] = field(default_factory=list)   # (colour, body inside the part), print frame
     _mesh: trimesh.Trimesh | None = None
 
     @property
@@ -85,6 +86,7 @@ class Assembly:
     fit: FitMatrix | None = None
     series: Series | None = None
     notes: list[str] = field(default_factory=list)
+    mechanism: Any = None                   # mechanism.Mechanism, for toys that turn
 
     def part(self, pid: str) -> Part:
         return next(p for p in self.parts if p.id == pid)

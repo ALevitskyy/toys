@@ -130,6 +130,20 @@ def cmd_web(a):
     web.serve(a.port)
 
 
+def cmd_studio(a):
+    from . import studio
+    studio.serve(a.name, a.port, a.agent)
+
+
+def cmd_record(a):
+    from . import record
+    if a.transcript:
+        print(record.import_transcript(Path(a.transcript)))
+    for d in sorted(record.HOME.glob("*/events.jsonl")):
+        ev = [json.loads(x) for x in d.read_text(encoding="utf8").splitlines()]
+        print(d.parent.name, json.dumps(record.summary(ev), ensure_ascii=False))
+
+
 def main(argv=None) -> int:
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf8", errors="replace")
@@ -155,6 +169,10 @@ def main(argv=None) -> int:
     add("video", cmd_video, "render the assembly video and instructions", slug)
     add("calibrate", cmd_calibrate, "make the clearance calibration print")
     add("web", cmd_web, "local web page for picking and tweaking toys", (["--port"], dict(type=int, default=8765)))
+    add("studio", cmd_studio, "design a toy in a conversation with pictures and videos", (["name"], dict(help="session name")),
+        (["--port"], dict(type=int, default=8766)),
+        (["--agent"], dict(choices=["claude", "none"], default="claude", help="claude: runs the local claude command and uses your plan")))
+    add("record", cmd_record, "list recorded design conversations", (["transcript"], dict(nargs="?", help="import a Claude Code transcript")))
     a = p.parse_args(argv)
     try:
         return a.fn(a) or 0
