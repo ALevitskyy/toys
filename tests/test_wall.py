@@ -167,6 +167,37 @@ def test_art_is_not_cut_by_seams_or_hidden_by_feet():
                     assert q.bounds[3] < max(min(tops), -44 if abs(q.centroid.x) < 90 else -999) - 1.2 or th.apron_extra is not None, (name, "apron art cut by the hill line", q.centroid.coords[0])
 
 
+@pytest.mark.parametrize("theme", g.THEMES)
+def test_caps_cannot_meet_and_their_turning_shows(theme):
+    from shapely import affinity, set_precision
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    th = g.THEMES[theme]()
+    outlines = [unary_union([th.cap_outline(k), Point(0, 0).buffer(20.6), *(Point(x, z).buffer(3.9) for x, z in g.posts(th.posts))]) for k in range(6)]
+    reach = [max(np.hypot(*np.array(o.exterior.coords).T)) for o in outlines]
+    for a, b in zip(reach, reach[1:]):
+        assert a + b < 72 - 0.8, (theme, reach)
+    for k, o in enumerate(outlines):
+        own = th.cap_outline(k).union(Point(0, 0).buffer(20.6))
+        assert o.difference(own.buffer(0.15)).area < 1.0, (theme, k, "a fastener pokes out of the outline")
+        seen, above = {}, Point(0, 0).buffer(0.01)
+        for c, p in ((c, set_precision(p, 0.001)) for c, p in reversed(th.cap_art(k))):      # what is visible of every colour
+            seen[c] = set_precision(unary_union([seen.get(c, Point(0, 0).buffer(0.01)), p.difference(above)]), 0.001)
+            above = set_precision(above.union(p), 0.001)
+        shape = sum(p.symmetric_difference(affinity.rotate(p, 60, (0, 0))).area for p in [*seen.values(), o])
+        assert shape > 60, (theme, k, "looks the same after a turn")
+
+
+def test_panels_fit_only_their_own_face():
+    c = 0.2
+    body = {e: g.prism(c, e) for e in (True, False)}
+    for even, s in ((True, 1), (False, -1)):
+        for kind, a in (("pattern", 0), ("name", -120 * s), ("caterpillar", 120 * s)):
+            for other, d in g.SHIFT.items():
+                over = (body[even] ^ g.panel_blank(c, d).rotate((0, 0, a))).volume()
+                assert (over < 1e-3) == (other == kind), (even, kind, other, over)
+
+
 def test_strength_estimate_warns_when_pushed_hard(wall):
     soft = {r.subject: r.status for r in g.strength(wall, push=5)}
     hard = {r.subject: r.status for r in g.strength(wall, push=60)}

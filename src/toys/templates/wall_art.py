@@ -107,7 +107,7 @@ def digit(n: int, height: float):
 def with_bars(p):
     """A capital I needs its bars, or the name starts with a small l."""
     x0, y0, x1, y1 = p.bounds
-    t, w = (x1 - x0) * 0.78, (x1 - x0) * 1.15
+    t, w = (x1 - x0) * 0.66, (x1 - x0) * 1.0
     if w < 0.12:                                             # thin fonts
         t, w = (x1 - x0), (x1 - x0) * 1.6
     c = (x0 + x1) / 2
@@ -150,8 +150,9 @@ def pattern(k: int, s: float = 1.0):
         h = PH / 9
         return unary_union([rect(0, (i - 2) * 2 * h, PW, h) for i in range(5)])
     if k == 1:
-        rr = lambda w, h: rect(0, 0, w, h).buffer(-min(w, h) * 0.3).buffer(min(w, h) * 0.3)
-        return unary_union([rr(PW, PH).difference(rr(PW - 14, PH - 14)), rr(PW - 28, PH - 28)])
+        field = rect(0, 0, PW, PH)
+        d = 18.0
+        return unary_union([LineString([(-80, -80 + i * d * 1.5), (80, 80 + i * d * 1.5)]).buffer(d * 0.53, cap_style="flat") for i in range(-5, 6)]).intersection(field)
     if k == 2:
         a, b = PW / 4, PH / 6
         return unary_union([rect((i - 1.5) * a, (j - 2.5) * b, a - 0.4, b - 0.4) for i in range(4) for j in range(6) if (i + j) % 2 == 0])
@@ -184,45 +185,69 @@ def _fine(k: int, s: float):
     return unary_union([Point(x, y).buffer(5.6 * s) for x in np.arange(-85, 86, 17) * s for y in np.arange(-85, 86, 17) * s])
 
 
+def wave(a, b, lo, hi, n=80):
+    """Body outline over one panel: the period is the distance between two panels, so six panels join into one animal."""
+    xs = np.linspace(-36, 36, n)
+    return Polygon([*[(x, a + b * math.cos(2 * math.pi * x / 72)) for x in xs], *[(x, lo - hi * math.cos(2 * math.pi * x / 72)) for x in xs[::-1]]])
+
+
 def caterpillar(k: int, n: int, style: str = "feet") -> list:
-    """(colour role, shape), one panel each. The body runs off both edges, so the six panels join into one animal."""
-    e, mid = 60.0, 3.0 + (2.5 if k % 2 else -2.5)
+    """(colour role, shape), one panel each. Each panel alone shows a hump with feet; together they are one long animal."""
     first, last = k == 0, k == n - 1
-    band = box(-e if not first else 0, -13, e if not last else 0, 17)
-    body = Point(0, mid).buffer(28.5 if not first else 24)
-    if style == "geo" and not last:
-        body = [Point(0, mid).buffer(28), box(-25, mid - 25, 25, mid + 25).buffer(-4).buffer(4),
-                Polygon([(-31, mid - 24), (31, mid - 24), (0, mid + 31)]).buffer(-3).buffer(3)][k % 3]
-    role = "ink" if k % 2 else "accent"
-    ground = [("black", rect(0, -37.5, 2 * e, 3.4))] if style != "fins" else [("ink", unary_union([Point(x, -43).buffer(10) for x in (-29.2, -9.7, 9.7, 29.2)]))]
-    out = list(ground)
-    if style in ("feet", "sleep", "geo"):
-        out += [("black", unary_union([box(x - 4.5, -38, x + 4.5, -14), Point(x, -33).buffer(6.5)])) for x in (-12, 12)]
-    elif style == "fins":
-        fin = Polygon([(-9, -14), (9, -14), (-4, -34)]).buffer(-1.5).buffer(3)
-        out.append(("black", fin))
-        if not last:
-            out.append(("black", Polygon([(-12, mid + 20), (10, mid + 20), (-14, mid + 37)]).buffer(-1.5).buffer(3)))
+    body = wave(17, 7, -14, 5)
+    if style == "serpent":                                  # humps rising from the waves
+        body = wave(6, 22, -40, 0)
     if first:
-        out.append((role, Polygon([(-8, 12), (-27, 27), (-25, 8)]).buffer(-1).buffer(2.5)) if style != "fins" else
-                   (role, Polygon([(-10, 2), (-29, 24), (-24, 2), (-29, -18)]).buffer(-1).buffer(2)))
-    out += [(role, unary_union([body, band]))]
+        tip = [(x, 1.5 + (8.5 if style != "serpent" else 2) * max(0.0, (x + 26) / 26) ** 0.8) for x in np.linspace(-26, 0, 20)]
+        low = [(x, 1.5 - 14 * max(0.0, (x + 26) / 26) ** 0.8) for x in np.linspace(0, -26, 20)]
+        taper = Polygon([*tip, (2, 24 if style != "serpent" else 28), (2, -19), *low]).buffer(-1).buffer(3)
+        body = body.intersection(box(0, -60, 60, 60)).union(taper) if style != "serpent" else body
+    if last:
+        body = body.intersection(box(-60, -60, 0, 60)).union(Point(0, 4).buffer(27.5))
+    out = []
+    if style == "serpent":
+        sea = unary_union([Polygon([(-40, -60), *[(x, -24 + 3.5 * math.sin(2 * math.pi * x / 24)) for x in np.linspace(-40, 40, 90)], (40, -60)])])
+        if last:
+            body = unary_union([Point(0, 8).buffer(25), box(-15, -50, 15, 8)])
+        out += [("accent", body)]
+        if first:
+            out.append(("accent", Polygon([(-8, 18), (-27, 33), (-22, 14), (-29, 2), (-10, 6)]).buffer(-1.5).buffer(3)))
+        if not last:
+            out += [("white", Point(x, z).buffer(q)) for x, z, q in ((-9, 12, 3.4), (2, 18, 4.2), (12, 9, 3.0))]
+        out.append(("ink", sea))
+    else:
+        feet = [-19, -6.5, 6.5, 19] if not last else [-13, 0, 13]
+        feet = [x for x in feet if not (first and x < -10)]
+        out += [("black", rect(0, -37.8, 120, 2.8))]
+        out += [("black", unary_union([box(x - 2.7, -37, x + 2.7, -12), Point(x + 1.2, -34.5).buffer(4.4).intersection(box(-60, -37.5, 60, 0))])) for x in feet]
+        out += [("accent", body)]
+        if not last:
+            if style == "spots":
+                spots = {1: [(0, 4)], 2: [(-9, 4), (9, 4)], 3: [(-12, 2), (0, 10), (12, 2)], 4: [(-10, 11), (10, 11), (-10, -6), (10, -6)],
+                         5: [(-13, 11), (13, 11), (0, 3), (-13, -6), (13, -6)]}[k + 1]
+                out += [("black", Point(x, z).buffer(4.6)) for x, z in spots]
+            elif style == "geo":
+                out += [("ink", [Point(0, 3).buffer(11), rect(0, 3, 20, 20), Polygon([(-13, -7), (13, -7), (0, 15)])][k % 3])]
+            else:
+                edge = wave(17, 7, -14, 5)
+                out += [("ink", LineString([(x, -25), (x + 2.5, 3), (x, 30)]).buffer(3.6).intersection(edge)) for x in ((-13, 13) if not first else (13,))]
     if not last:
-        return out + [("white", Point(0, mid).buffer(13).difference(Point(0, mid).buffer(7.5)))]
+        return out
+    c = 4 if style != "serpent" else 9
     for q in (-1, 1):
         if style == "sleep":
-            lash = LineString([(q * 10.5 + 7 * math.cos(t), 8 + 7 * math.sin(t)) for t in np.linspace(math.pi, 2 * math.pi, 24)]).buffer(1.7)
-            out.append(("black", lash))
+            out.append(("black", LineString([(q * 11 + 6.4 * math.cos(t), c + 8 + 6.4 * math.sin(t)) for t in np.linspace(math.pi, 2 * math.pi, 24)]).buffer(1.7)))
         else:
-            out += [("white", Point(q * 10.5, mid + 6).buffer(8)), ("black", Point(q * 9.5, mid + 5.5).buffer(4.2))]
-        if style == "fins":
-            out.insert(1, ("black", unary_union([Point(q * 13 + 1, 37 - 3 * (q < 0)).buffer(3.4 - 0.8 * (q > 0))])))
-        else:
-            feeler = LineString([(q * 8, mid + 22), (q * 12, 35)]).buffer(1.8).union(Point(q * 12.5, 35.5).buffer(3.6))
-            out.insert(1, ("black", feeler))
+            out += [("white", Point(q * 10, c + 6).buffer(7.8)), ("black", Point(q * 9.2, c + 5.5).buffer(4.2))]
+        if style != "serpent":
+            out.insert(0, ("black", LineString([(q * 7, c + 22), (q * 11.5, 35)]).buffer(1.9).union(Point(q * 12, 35).buffer(3.7))))
+    drop = 8 if style == "sleep" else 5
     arc = [math.pi + math.pi * i / 24 for i in range(25)]
-    smile = [(12 * math.cos(a), 12 * math.sin(a) - 5 + mid) for a in arc] + [(12 * math.cos(a), 5.5 * math.sin(a) - 5 + mid) for a in arc[::-1]]
-    return out + [("white", Polygon(smile).buffer(0.6))]
+    smile = [(11.5 * math.cos(a), 11.5 * math.sin(a) - drop + c) for a in arc] + [(11.5 * math.cos(a), 5 * math.sin(a) - drop + c) for a in arc[::-1]]
+    out.append(("white", Polygon(smile).buffer(0.6)))
+    if style == "serpent":                                   # the sea runs in front of the neck
+        out.append(out.pop(next(i for i, (cc, _) in enumerate(out) if cc == "ink")))
+    return out
 
 
 def faces(word: str, font: str, style: str, lowercase: bool, n: int, cat: str = "feet") -> dict[str, list[list]]:

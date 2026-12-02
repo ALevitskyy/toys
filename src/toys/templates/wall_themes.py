@@ -123,13 +123,13 @@ def mirrored(items):
     return [q for p in items for q in (p, affinity.scale(p, -1, 1, origin=(0, 0)))]
 
 
-def ladybird(spots: int, s: float = 1.0):
-    """Seen from above, head up. (body, black parts); the number of spots counts the gear."""
-    place = {1: [(0, -3)], 2: [(-8, -2), (8, -2)], 3: [(-9, 3), (9, 3), (0, -11)], 4: [(-9, 4), (9, 4), (-8, -10), (8, -10)],
-             5: [(-9.5, 5), (9.5, 5), (-9, -9), (9, -9), (0, -2)], 6: [(-10, 6), (10, 6), (-10.5, -4), (10.5, -4), (-6.5, -14), (6.5, -14)]}[spots]
-    head = circle(13, 0, 15.5).difference(circle(22.5, 0, -8.5))
-    line = box(-0.9, -26, 0.9, 14) if spots not in (1, 3, 5) else box(-0.9, 2.5 if spots != 3 else -5, 0.9, 14)
-    return at(unary_union([head, line, *(circle(3.9, x, z) for x, z in place)]), 0, 0, s)
+REACH = 34.5                      # no cap may reach farther from its axis: the axes are 72 apart
+
+
+def triangle(w=52.0):
+    """A triangle of constant width: it stays clear of its neighbours and has room inside."""
+    c = [(w / math.sqrt(3) * math.sin(a), w / math.sqrt(3) * math.cos(a)) for a in (0, 2.0944, 4.18879)]
+    return circle(w, *c[0]).intersection(circle(w, *c[1])).intersection(circle(w, *c[2]))
 
 
 # ---- themes -------------------------------------------------------------------------------------------
@@ -138,18 +138,17 @@ class Theme:
     title: str
     idea: str
     frame: str
-    gears: tuple[str, str]
-    cap: tuple[str, str]                         # base colour of even and odd caps
+    beam: str
+    feet: str
     apron: str
     crest: str
+    gears: tuple[str, str]
+    cap: tuple[str, str]                         # base colour of even and odd caps
     prism: str
     wheel: str
     crank: str
-    feet: str
-    letter_paper: str
-    letter_ink: str
-    letter_edge: str
-    cat: tuple[str, str]                         # caterpillar segment colours
+    letter: tuple[str, str, str]                 # paper, ink, edge
+    cat: tuple[str, str]                         # caterpillar: body, stripes
     font: str = "nunito"
     style: str = "sticker"
     lowercase: bool = False
@@ -171,42 +170,43 @@ def hills(*waves, base=-52.0):
 
 def _meadow():
     b = bumps(26, 4, 10)
-    heads = [(x, z) for j, (x, _) in enumerate(b) if j % 2 == (0 if x < 0 else 1) for z in [CREST0 + 10.5]]
-    blooms = [(x, z) for q in (-1, 1) for x, z in ((q * 150, -76), (q * 116, -72), (q * 130, -90))]
+    petals = [at(affinity.scale(circle(7.2), 1, 1.75), 0, 18.6) for _ in range(1)][0]
+    outline = unary_union([affinity.rotate(petals, i * 36, (0, 0)) for i in range(10)])
+    moods = (0, 5, 1, 3, 4, 2)
+    gaps = unary_union([affinity.rotate(LineString([(0, 13.4), (0, 24)]).buffer(0.75), 18 + i * 36, (0, 0)) for i in range(10)])
 
     def art(k):
-        centre = [("orange", circle(10.5))]
-        return centre + ([("black", at(face(0, 0.52), 0, 0.2))] if k == 3 else [])
-    bug = at(circle(7.5), 0, CREST0)
-    return Theme("Meadow", "Daisies tumble round; one of them is smiling", "white", ("orange", "green"), ("white", "white"), "green", "green", "orange", "white", "orange",
-                 "white", "green", "white", "black", ("green", "orange"),
-                 posts=(90, 210, 270), cap_outline=lambda k: soft(unary_union([circle(20), *(circle(9.6, 20.4 * math.sin(i * math.pi / 3), 20.4 * math.cos(i * math.pi / 3)) for i in range(6))]), 0.8),
-                 cap_art=art, apron_top=hills((7, 235, 1.57), (3, 78, 1.57)),
-                 apron_art=[i for x, z in blooms for i in (("white", at(flower(6, 3.0, 4.6, 4), x, z)), ("orange", circle(2.5, x, z)))], crest_shape=band([c for _, c in b]),
-                 crest_art=[i for x, z in heads for i in (("white", at(flower(6, 2.9, 4.4, 4), x, z)), ("orange", circle(2.3, x, z)))])
+        return [("green", gaps), ("orange", circle(13.2)), ("black", at(face(moods[k], 0.74), 0, 0.4))]
+    blooms = [(at(flower(8, 2.4, 4.6, 4), q * x, z), circle(2.3, q * x, z)) for q in (-1, 1) for x, z in ((124, -80), (148, -74))]
+    return Theme("Meadow", "Six daisies with six moods tumble on a green hill", "white", "green", "green", "green", "green", ("orange", "green"), ("white", "white"),
+                 "white", "black", "orange", ("green", "white", "black"), ("green", "orange"), posts=(90, 198, 306), cap_outline=lambda k: outline, cap_art=art,
+                 apron_top=hills((6, 235, 1.57)), apron_art=[i for p, c in blooms for i in (("white", p), ("orange", c))], crest_shape=band([c for _, c in b]))
 
 
 def big_fish():
-    body = affinity.scale(circle(14.5), 1.12, 0.86)
+    body = affinity.scale(circle(14.5), 1.15, 0.9)
     tail = Polygon([(-13, 0), (-24, 11), (-20.5, 0), (-24, -11)])
-    fin = Polygon([(-3, 10), (8, 10), (-6, 19)])
+    fin = Polygon([(-3, 11), (8, 11), (-6, 20)])
     return at(soft(unary_union([body, tail, fin]), 1.0), 2.5, -1)
 
 
 def _ocean():
     b = bumps(24, 4, 12)
-    foam = unary_union([arc(16.5, 34, 146, 3.2, x, CREST0 - 4) for x, _ in b])
-    chains = unary_union([circle(r, x + dx, z) for q in (-1, 1) for x in (q * 108, q * 144) for dx, z, r in ((0, -84, 2.6), (3, -73, 3.8), (-1, -60, 5.2))])
+    foam = unary_union([arc(16.5, 34, 146, 3.4, x, CREST0 - 4) for x, _ in b])
 
     def art(k):
-        f, eye, gill = big_fish(), circle(2.5, 12, 3), arc(9, -38, 38, 2.0, -1, -1)
-        if k == 4:                                           # one of them has turned round to look at the others
-            f, eye, gill = (affinity.scale(q, -1, 1, origin=(0, 0)) for q in (f, eye, gill))
-        return [("orange", f), ("black", eye), ("white", gill)]
-    return Theme("Ocean", "Six fish somersault; one swims the other way", "white", ("blue", "orange"), ("white", "white"), "blue", "blue", "blue", "white", "orange", "blue",
-                 "blue", "white", "black", ("orange", "blue"), cat_style="fins", cap_art=art,
-                 gear_art=lambda k: [("white", dots(12, 28.6, 1.5))], apron_top=lambda x: -50 + 8 * abs(math.sin(math.pi * x / 66))**1.4,
-                 apron_art=[("white", chains)], crest_shape=band([c for _, c in b]), crest_art=[("white", foam)])
+        f, eye, pupil, smile = big_fish(), circle(4.0, 11, 3.2), circle(2.1, 11.8, 3.2), arc(5.5, 250, 345, 2.0, 11.5, -2.5)
+        extra = [("white", unary_union([arc(9, -38, 38, 2.2, -2, -1)]))]
+        if k in (1, 4):                                      # two are striped
+            extra = [("blue", unary_union([box(x - 1.9, -20, x + 1.9, 20) for x in (-8, -0.5)]).intersection(f.buffer(-1.4)))]
+        out = [("orange", f), *extra, ("white", eye), ("black", pupil), ("black", smile)]
+        if k == 4:                                           # and one has turned round to look at the others
+            out = [(c, affinity.scale(q, -1, 1, origin=(0, 0))) for c, q in out]
+        return out
+    shells = [("orange", at(soft(star(8.5, 0.5), 1.0), q * x, z, 1, r)) for q in (-1, 1) for x, z, r in ((122, -84, 12), (148, -78, -10))]
+    return Theme("Ocean", "Six fish somersault in the blue; one swims the other way", "blue", "white", "white", "white", "blue", ("orange", "white"), ("white", "white"),
+                 "blue", "black", "orange", ("orange", "white", "black"), ("orange", "blue"), cat_style="serpent", cap_art=art,
+                 apron_top=lambda x: -55 + 5 * math.cos(2 * math.pi * x / 78), apron_art=shells, crest_shape=band([c for _, c in b]), crest_art=[("white", foam)])
 
 
 def cloud_at(x, z, w):
@@ -217,71 +217,81 @@ def house(x, base, w, h, roof):
     return unary_union([box(x - w / 2, base, x + w / 2, base + h), Polygon([(x - w / 2 - 2.5, base + h - 0.5), (x + w / 2 + 2.5, base + h - 0.5), (x, base + h + roof)])])
 
 
+def sleepy(k):
+    """Lids, a bigger smile and cheeks, so that it stays a face in any position."""
+    shut = [arc(4.0, 200, 340, 2.4, q * 8.5, 6.5) for q in (-1, 1)]
+    mouth = [arc(8.5, 205, 335, 3.4, 0, 0), circle(4.2, 0, -7.5), arc(7.5, 210, 330, 3.4, 0, -1)][k % 3]
+    if k == 4:
+        shut[1] = circle(3.6, 8.5, 5)                        # one of them is not asleep
+    return unary_union([*shut, mouth]), unary_union([circle(3.2, q * 14.2, -2.0) for q in (-1, 1)])
+
+
 def _night():
     clouds = mirrored([cloud_at(x, CREST0 + 7, w) for x, w in ((60, 112), (150, 100), (206, 66))])
     moon = circle(15.5, 60, CREST0 + 21).difference(circle(12.5, 68, CREST0 + 25))
-    stars = [("white", at(soft(star(6.4, 0.5), 0.5), x, z, 1, r)) for x, z, r in ((-64, CREST0 + 22, 8), (-42, CREST0 + 11, -10), (-150, CREST0 + 18, 5), (-206, CREST0 + 11, 12),
-                                                                                  (150, CREST0 + 18, -8), (206, CREST0 + 11, 6))]
-    homes = [(q * x, w, h, rf) for q in (-1, 1) for x, w, h, rf in ((112, 18, 15, 11), (134, 15, 22, 10), (156, 18, 13, 12))]
-    return Theme("Night", "Sleepy stars roll over a town at night", "black", ("blue", "white"), ("orange", "orange"), "blue", "blue", "blue", "white", "orange", "black",
-                 "blue", "white", "black", ("orange", "blue"), cat_style="sleep", posts=(90, 234, 306), cap_outline=lambda k: soft(star(37, 0.62), 4.0),
-                 cap_art=lambda k: [("black", at(sleepy(k), 0, -0.5, 1.12))], gear_art=lambda k: [], apron_top=hills((5, 250, 1.57), base=-51),
-                 apron_art=[i for x, w, h, rf in homes for i in (("black", house(x, -97, w, h, rf)), ("orange", box(x - 4, -93, x + 1, -87)),
-                                                                 ("white", box(x - 4, -82, x + 1, -78) if h > 18 else Polygon()))],
+    stars = [("white", at(soft(star(6.4, 0.5), 0.5), x, z, 1, r)) for x, z, r in ((-64, CREST0 + 22, 8), (-42, CREST0 + 11, -10), (-150, CREST0 + 18, 5), (150, CREST0 + 18, -8))]
+    homes = [(q * x, w, h, rf) for q in (-1, 1) for x, w, h, rf in ((113, 24, 20, 13), (139, 20, 12, 12), (160, 17, 24, 11))]
+    skyline = unary_union([house(x, -82, w, h + 4, rf) for x, w, h, rf in homes])
+    lit = unary_union([box(x - 4.2, -80 + h - 12, x + 4.2, -80 + h - 4) for x, w, h, rf in homes])
+
+    def art(k):
+        f, c = sleepy(k)
+        return [("black", at(f, 0, -0.5, 1.08)), ("white", at(c, 0, -0.5, 1.08))]
+    return Theme("Night", "Sleepy stars roll over a town at night; one is still awake", "black", "black", "blue", "blue", "blue", ("blue", "white"), ("orange", "orange"),
+                 "blue", "white", "orange", ("blue", "white", "black"), ("orange", "blue"), cat_style="sleep", posts=(90, 234, 306),
+                 cap_outline=lambda k: soft(star(36.5, 0.62), 4.0), cap_art=art, apron_top=lambda x: -80.0, apron_extra=skyline, apron_art=[("orange", lit)],
                  crest_shape=band(clouds), crest_art=[*stars, ("orange", moon)])
 
 
-def sleepy(k):
-    shut = [arc(4.2, 200, 340, 2.6, q * 8, 5.5) for q in (-1, 1)]
-    mouth = [arc(7, 205, 335, 2.6, 0, -1), circle(3.6, 0, -7.5), arc(6, 215, 325, 2.6, 0, -2)][k % 3]
-    if k == 4:
-        shut[1] = circle(3.4, 8, 4.5)                        # one of them is not asleep
-    return unary_union([*shut, mouth])
-
-
 def _bauhaus():
-    tri3 = Polygon([(31 * math.sin(t), 31 * math.cos(t) - 1) for t in (0, 2.0944, 4.18879)]).buffer(6)
-    caps = [circle(26), soft(box(-24.5, -24.5, 24.5, 24.5), 3), soft(tri3, 2)]
+    sq = box(-25.2, -25.2, 25.2, 25.2).buffer(-1.5).buffer(1.5)
+    sq = sq.intersection(circle(REACH - 0.3))
+    caps = [circle(26.5), sq, triangle(51).buffer(0.8)]
 
     def art(k):
         j, dark, hot = k % 3, "black" if k % 2 == 0 else "white", "orange" if k % 2 else "blue"
+        if k == 3:                                           # a face made of a circle, a square and a triangle
+            tri_ = Polygon([(4, 2.5), (15, 2.5), (9.5, 12)])
+            return [("white", unary_union([box(-14.5, 2.5, -4.5, 12.5), tri_])), ("orange", circle(12, 0, -3).intersection(box(-30, -30, 30, -5)))]
         if j == 0:
             return [(dark, circle(17).intersection(box(-30, -30, 0, 30))), (hot, circle(17).intersection(box(0, -30, 30, 30)))]
         if j == 1:
             return [(dark, box(-16, -16, 16, 16)), (hot, Polygon([(-16, -16), (16, -16), (16, 16)]))]
-        t = Polygon([(21 * math.sin(a), 21 * math.cos(a) - 3) for a in (0, 2.0944, 4.18879)])
+        t = triangle(32)
         return [(dark, t), (hot, t.intersection(box(0, -40, 40, 40)))]
-    crest = box(-XE - 4, CREST0, XE + 4, CREST0 + 6)
+    crest = box(-XE - 4, CREST0, XE + 4, CREST0 + 7)
     shapes, arts = [], []
     for k, x in enumerate(XS):
-        sh = [circle(27, x, CREST0), box(x - 25, CREST0, x + 25, CREST0 + 25), Polygon([(x - 31, CREST0), (x + 31, CREST0), (x, CREST0 + 33)])][(0, 1, 2, 2, 1, 0)[k]]
-        inner = sh.buffer(-5, join_style="mitre").intersection(box(-400, CREST0 + 3, 400, 400))
-        shapes.append(sh)
-        arts.append((("orange", "blue")[k % 2], inner))
-    ap = [i for q in (-1, 1) for i in (("orange", circle(12, q * 112, -76)), ("blue", box(q * 138 - 11, -87, q * 138 + 11, -65)),)]
-    return Theme("Bauhaus", "Circle, square, triangle, and nothing else", "white", ("orange", "blue"), ("white", "black"), "black", "black", "black", "white", "orange", "black",
-                 "orange", "black", "white", ("blue", "orange"), font="rubik", style="solid", cat_style="geo", posts=(90, 210, 322), cap_outline=lambda k: caps[k % 3], cap_art=art,
-                 gear_art=lambda k: [], apron_top=lambda x: -44.0, apron_art=ap,
-                 crest_shape=soft(unary_union([crest, *shapes]).intersection(box(-XE - 4, CREST0, XE + 4, 300)), 1.0).union(crest), crest_art=arts)
+        sh = [circle(20, x, CREST0 + 22), box(x - 18, CREST0 + 2, x + 18, CREST0 + 39), at(triangle(40), x, CREST0 + 21)][k % 3]
+        shapes += [sh, box(x - 12, CREST0, x + 12, CREST0 + 10)]
+        arts.append((("orange", "blue")[k % 2], sh.buffer(-5, quad_segs=24, join_style="mitre")))
+    return Theme("Bauhaus", "Circle, square, triangle: every column matches; one circle is a face", "white", "black", "black", "black", "black", ("orange", "blue"), ("white", "black"),
+                 "white", "orange", "orange", ("orange", "black", "white"), ("orange", "blue"), font="rubik", style="solid", cat_style="geo", posts=(90, 205, 335),
+                 cap_outline=lambda k: caps[k % 3], cap_art=art, apron_top=lambda x: -56.0,
+                 crest_shape=soft(unary_union([crest, *shapes]).intersection(box(-XE - 4, CREST0, XE + 4, 300)), 0.8).union(crest), crest_art=arts)
 
 
 def _ladybird():
     b = bumps(26, 3, 10)
-    clover = [at(leafy(), x, CREST0 + 13, 0.85) for j, (x, _) in enumerate(b) if j % 2 == (0 if x < 0 else 1)]
+    body, head = circle(25.4, 0, -1.5), circle(10.5, 0, 22)
+    feel = unary_union([circle(2.9, q * 9, 30.0) for q in (-1, 1)] + [LineString([(q * 5, 26), (q * 9, 30.0)]).buffer(2.0) for q in (-1, 1)])
+    outline = unary_union([circle(26), head, feel]).intersection(circle(REACH))
+    place = {1: [(0, -2)], 2: [(-11, 0), (11, 0)], 3: [(0, 7), (-11, -9), (11, -9)], 4: [(-12, 5), (12, 5), (-9, -13), (9, -13)],
+             5: [(0, 7), (-14, 3), (14, 3), (-9, -13), (9, -13)], 6: [(-10, 8), (10, 8), (-15, -5), (15, -5), (-7, -17), (7, -17)]}
 
     def art(k):
-        eyes = [circle(2.4, q * 5.5, 20.5) for q in (-1, 1)]
-        return [("black", ladybird(k + 1)), ("white", unary_union(eyes))]
-    return Theme("Ladybirds", "Count the spots: one to six", "white", ("green", "white"), ("orange", "orange"), "green", "green", "green", "white", "orange", "green",
-                 "green", "white", "black", ("green", "orange"), cap_art=art, gear_art=lambda k: [("white" if k % 2 == 0 else "green", dots(12, 28.6, 1.4))],
-                 apron_top=hills((6, 235, 1.57), (3, 78, 1.57)),
-                 apron_art=[("white", unary_union([at(leafy(), q * x, z, 1, q * rot) for q in (-1, 1) for x, z, rot in ((111, -84, 15), (138, -83, -20), (125, -72, 5))]))],
-                 crest_shape=band([c for _, c in b]), crest_art=[("white", unary_union(clover))])
+        wings = body.intersection(circle(24.2, 0, -1.5)).difference(circle(13, 0, 22)).difference(box(-1.0, -40, 1.0, 40))
+        holes = unary_union([circle(4.3, x, z) for x, z in place[k + 1]])
+        return [("orange", wings.difference(holes)), ("white", unary_union([circle(3.2, q * 5, 23) for q in (-1, 1)])), ("black", unary_union([circle(1.5, q * 4.6, 23.6) for q in (-1, 1)]))]
+    leaves = unary_union([at(leaf(22, 10), q * x, z, 1, q * r) for q in (-1, 1) for x, z, r in ((118, -82, 25), (138, -85, -20), (156, -78, 30))])
+    return Theme("Ladybirds", "Count the spots: one to six, and again on the caterpillar", "white", "green", "green", "green", "green", ("green", "white"), ("black", "black"),
+                 "white", "orange", "orange", ("green", "white", "black"), ("orange", "green"), cat_style="spots", posts=(90, 210, 320), cap_outline=lambda k: outline,
+                 cap_art=art, apron_top=hills((5, 235, 1.57), base=-54), apron_art=[("white", leaves)], crest_shape=band([c for _, c in b]))
 
 
-def leafy():
-    """A clover of three leaves."""
-    return unary_union([circle(4.4, 4.6 * math.sin(a), 4.6 * math.cos(a)) for a in (0, 2.0944, 4.18879)] + [box(-0.9, -12, 0.9, 0)])
+def swirl(hand=1):
+    sp = spiral(0.5, 21.0, 2.0, 5.4)
+    return sp if hand > 0 else affinity.scale(sp, -1, 1, origin=(0, 0))
 
 
 def _contrast():
@@ -289,35 +299,34 @@ def _contrast():
     friends = [1, 4, 3]
 
     def art(k):
-        if k % 2 == 0:
-            return [("black", unary_union([at(face(friends[k // 2], 1.25)), circle(26).difference(circle(22.6))]))]
-        return [("white", ring(21.5, 14.5)), ("white", circle(7.5))]
-    return Theme("High contrast", "Black, white and one orange spark", "white", ("black", "orange"), ("white", "black"), "black", "black", "black", "white", "orange", "black",
-                 "orange", "black", "white", ("black", "orange"), cap_art=art, gear_art=lambda k: [],
-                 apron_top=lambda x: -48.0, crest_shape=band([c for _, c in b]),
-                 crest_art=[("white", unary_union([ring(12.5, 6.0, x, CREST0 + 4.6).intersection(box(-400, CREST0 + 3, 400, 400)) for x, _ in b]))])
+        return [("black", at(face(friends[k // 2], 1.3), 0, 0.5))] if k % 2 == 0 else [("white", swirl(1 if k % 4 == 1 else -1))]
+    return Theme("High contrast", "Black, white and one orange spark; faces and hypnotic swirls", "white", "black", "white", "black", "black", ("black", "orange"), ("white", "black"),
+                 "white", "orange", "orange", ("orange", "black", "white"), ("orange", "black"), cap_art=art, apron_top=lambda x: -56.0, crest_shape=band([c for _, c in b]))
 
 
 def _sunshine():
     clouds = mirrored([cloud_at(x, CREST0 + 7, w) for x, w in ((46, 88), (128, 100), (200, 72))])
-    low = unary_union(mirrored([cloud_at(x, -70, w) for x, w in ((128, 92), (192, 84))] + [box(0, -100, 225, -78)]))
     moods = (1, 0, 4, 3, 2, 5)
-    return Theme("Sunshine", "Six suns with six moods roll across a blue sky", "blue", ("orange", "orange"), ("orange", "orange"), "white", "white", "blue", "white", "orange", "blue",
-                 "orange", "white", "blue", ("orange", "blue"), style="sticker", cap_art=lambda k: [("white", ring(26, 23.2)), ("black", at(face(moods[k], 1.22)))],
-                 gear_art=lambda k: [("white", rays(12, 27.4, 31.0, 0.5))], apron_top=lambda x: -84.0, apron_extra=low, crest_shape=band(clouds))
+
+    def art(k):
+        cheeks = unary_union([circle(3.0, q * 14.5, -3.5) for q in (-1, 1)])
+        return [("orange", circle(22.6)), ("black", at(face(moods[k], 1.12), 0, 1)), ("white", cheeks)]
+    return Theme("Sunshine", "Six suns with six moods roll across a blue sky", "blue", "blue", "white", "white", "white", ("orange", "orange"), ("white", "white"),
+                 "blue", "black", "orange", ("orange", "white", "blue"), ("orange", "blue"), cap_art=art,
+                 apron_top=lambda x: -56 + 8 * abs(math.cos(math.pi * x / 50)), crest_shape=band(clouds))
 
 
 def snail_shape():
     """Facing right: (foot with head and feelers, shell, spiral of the shell)."""
-    foot = LineString([(-19, -14.5), (10, -14.5), (15.5, -9), (16.5, 1)]).buffer(4.2, quad_segs=10)
-    feelers = unary_union([LineString([(15.5, 3), (12.5, 13)]).buffer(1.5), LineString([(17.5, 3), (20.5, 12)]).buffer(1.5), circle(2.6, 12.2, 13.5), circle(2.6, 20.6, 12.5)])
-    shell = circle(13.6, -3.5, 1.0)
-    return unary_union([foot, feelers]), shell, at(spiral(1.5, 10.6, 2.1, 2.8), -3.5, 1.0)
+    foot = LineString([(-18, -14.5), (10, -14.5), (15.5, -9), (16.5, 1)]).buffer(4.4, quad_segs=10)
+    feelers = unary_union([LineString([(15.5, 3), (12.5, 12)]).buffer(1.6), LineString([(17.5, 3), (19.5, 11)]).buffer(1.6), circle(2.7, 12.2, 12.5), circle(2.7, 19.8, 11.5)])
+    shell = circle(14.0, -4.5, 1.5)
+    return unary_union([foot, feelers]), shell, at(spiral(1.5, 10.8, 2.1, 2.9), -4.5, 1.5)
 
 
 def mushroom(x, z, s=1.0):
     cap_ = circle(8).intersection(box(-9, 0, 9, 9))
-    return at(unary_union([box(-2.6, -8, 2.6, 1)]), x, z, s), at(cap_, x, z, s), at(unary_union([circle(1.5, -3.6, 3), circle(1.7, 1.2, 5), circle(1.3, 4.4, 2)]), x, z, s)
+    return at(box(-2.6, -8, 2.6, 1), x, z, s), at(cap_, x, z, s), at(unary_union([circle(1.6, -3.6, 3), circle(1.8, 1.2, 5), circle(1.3, 4.6, 2.2)]), x, z, s)
 
 
 def _snail():
@@ -325,81 +334,79 @@ def _snail():
     foot, shell, sp = snail_shape()
 
     def art(k):
-        eye = circle(1.1, 17.6, -0.5)
-        out = [("green", foot), ("orange", shell), ("white", sp), ("black", eye)]
-        return out if k != 2 else [(c, affinity.scale(q, -1, 1, origin=(0, 0))) for c, q in out]
-    ms = [i for q in (-1, 1) for x, z, m in ((q * 112, -78, 1.2), (q * 133, -84, 0.85), (q * 150, -76, 1.05)) for i in
-          zip(("white", "orange", "white"), mushroom(x, z, m))]
-    return Theme("Snails", "Slow snails do fast somersaults; one faces the other way", "white", ("orange", "green"), ("white", "white"), "green", "green", "green", "white",
-                 "orange", "green", "orange", "white", "black", ("orange", "green"), font="balsamiq", cap_art=art, gear_art=lambda k: [("white", dots(6, 28.6, 1.6))],
-                 apron_top=hills((6, 235, 1.57), base=-50), apron_art=ms,
-                 crest_shape=band([c for _, c in b]), crest_art=[("white", unary_union([at(leafy(), x, CREST0 + 12, 0.8) for j, (x, _) in enumerate(b) if j % 2 == (0 if x < 0 else 1)]))])
-
-
-def car(x, q=1):
-    """Body and windows of a little car on the road."""
-    body = soft(unary_union([box(-15, 0, 15, 7.5), Polygon([(-9, 7), (-6, 14.5), (6, 14.5), (10, 7)])]), 1.0)
-    win = unary_union([Polygon([(-6.6, 8.2), (-4.6, 12.6), (-0.8, 12.6), (-0.8, 8.2)]), Polygon([(0.9, 8.2), (0.9, 12.6), (5, 12.6), (7.2, 8.2)])])
-    wheels = unary_union([circle(3.6, u, 0) for u in (-8.5, 8.5)])
-    return [affinity.translate(affinity.scale(p, q, 1, origin=(0, 0)), x, -87) for p in (body, win, wheels)]
+        f, eye = foot, [("white", circle(2.5, 16.6, 0.4)), ("black", circle(1.3, 17.2, 0.4))]
+        if k == 3:                                           # asleep: no feelers, eye shut
+            f, eye = LineString([(-18, -14.5), (9, -14.5), (14, -11), (15, -7)]).buffer(4.8, quad_segs=10), [("white", arc(2.8, 200, 340, 1.7, 15.2, -5.4))]
+        out = [("green", f), ("orange", shell), ("white", sp), *eye]
+        out = [(c, at(q, 0.4, 1.5, 0.9)) for c, q in out]
+        return out if k not in (1, 4) else [(c, affinity.scale(q, -1, 1, origin=(0, 0))) for c, q in out]
+    ms = [i for q in (-1, 1) for i in zip(("white", "orange", "white"), mushroom(q * 136, -80, 1.5))]
+    return Theme("Snails", "Slow snails do fast somersaults; one sleeps through it all", "white", "green", "green", "green", "green", ("orange", "green"), ("white", "white"),
+                 "white", "black", "orange", ("orange", "white", "black"), ("green", "orange"), cap_art=art, apron_top=hills((5, 235, 1.57), base=-54), apron_art=ms,
+                 crest_shape=band([c for _, c in b]))
 
 
 def _town():
     shapes, arts = [], []
-    plan = [(26, 46, 14, 20, "house"), (76, 40, 24, 14, "flat"), (122, 44, 12, 22, "house"), (164, 26, 34, 0, "tower"), (204, 44, 16, 18, "house")]
+    plan = [(27, 44, 14, 20, "house"), (75, 40, 26, 0, "flat"), (121, 40, 14, 20, "house"), (164, 28, 34, 0, "tower"), (206, 42, 14, 20, "house")]
     for q in (-1, 1):
         for x, w, h, rf, kind in plan:
             x *= q
+            if kind == "tower" and q < 0:
+                kind, w, h, rf = "house", 34, 22, 16
             if kind == "house":
                 shapes.append(house(x, CREST0, w, h, rf))
-                arts += [("blue", Polygon([(x - w / 2 + 1, CREST0 + h + 1.2), (x + w / 2 - 1, CREST0 + h + 1.2), (x, CREST0 + h + rf - 2.5)])),
-                         ("white", box(x + 4, CREST0 + 4, x + 12, CREST0 + h - 2)), ("black", box(x - 11, CREST0 + 1.6, x - 4, CREST0 + h - 2))]
+                arts.append(("blue", Polygon([(x - w / 2 + 1, CREST0 + h + 1.2), (x + w / 2 - 1, CREST0 + h + 1.2), (x, CREST0 + h + rf - 2.5)])))
             elif kind == "flat":
                 shapes.append(box(x - w / 2, CREST0, x + w / 2, CREST0 + h))
-                arts += [("white", unary_union([box(x + u - 3, CREST0 + v, x + u + 3, CREST0 + v + 6) for u in (-12, 0, 12) for v in (5, 14)]))]
+                arts.append(("white", unary_union([box(x + u - 4, CREST0 + 9, x + u + 4, CREST0 + 18) for u in (-9, 9)])))
             else:
                 shapes.append(unary_union([box(x - w / 2, CREST0, x + w / 2, CREST0 + h), circle(w / 2 + 1, x, CREST0 + h)]))
-                arts += [("white", circle(9, x, CREST0 + h)), ("black", unary_union([box(x - 1.1, CREST0 + h - 1, x + 1.1, CREST0 + h + 6.5), box(x - 1, CREST0 + h - 1.1, x + 5, CREST0 + h + 1.1)]))]
-    dash = unary_union([box(q * x - 9, -97, q * x + 9, -93.5) for q in (-1, 1) for x in (112, 142)])
-    cars = []
-    for x, q, c in ((-146, 1, "orange"), (-110, 1, "blue"), (110, -1, "orange"), (146, -1, "blue")):
-        b, w, t = car(x, q)
-        cars += [(c, b), ("white", w), ("white", t)]
-    hub = [("white", ring(23.5, 17.5)), ("white", unary_union([rays(6, 6, 18.5, 0.36), circle(7)])), ("black", circle(3))]
-    return Theme("Little town", "Real wheels that turn, above a road with cars", "white", ("blue", "orange"), ("black", "black"), "black", "orange", "blue", "white", "orange", "black",
-                 "blue", "white", "black", ("orange", "blue"), font="rubik", cap_art=lambda k: hub if k % 2 == 0 else
-                 [("white", ring(23.5, 17.5)), ("orange", unary_union([circle(5.2, 11 * math.cos(a), 11 * math.sin(a)) for a in np.arange(5) * 2 * math.pi / 5])), ("white", circle(4))],
-                 gear_art=lambda k: [("white", dots(6, 28.6, 1.6))], apron_top=lambda x: -48.0, apron_art=[("white", dash), *cars],
-                 crest_shape=unary_union([box(-XE - 4, CREST0, XE + 4, CREST0 + 5), *(soft(q, 0.8) for q in shapes)]), crest_art=arts)
+                arts += [("white", circle(10, x, CREST0 + h)), ("black", unary_union([box(x - 1.2, CREST0 + h - 1, x + 1.2, CREST0 + h + 7), box(x - 1, CREST0 + h - 1.2, x + 5.5, CREST0 + h + 1.2)]))]
+    dash = unary_union([box(q * x - 10, -77, q * x + 10, -72) for q in (-1, 1) for x in (92, 122, 152)])
+    moods = (0, 1, 3, 2, 4, 5)
+
+    def art(k):                                              # a tyre, spokes of which one is orange, and a driver in the hub
+        sp = rays(8, 13.8, 19.4, 0.5, math.pi / 2)
+        one = sp.intersection(box(-4, 10, 4, 30))
+        return [("white", ring(22.4, 18.6)), ("white", sp.difference(one)), ("orange", one), ("white", circle(13.6)), ("black", at(face(moods[k], 0.8), 0, 0.5))]
+    return Theme("Little town", "Six drivers roll by under the roofs of a little town", "white", "orange", "black", "black", "orange", ("blue", "orange"), ("black", "black"),
+                 "white", "orange", "orange", ("blue", "white", "black"), ("orange", "blue"), font="rubik", cap_art=art, apron_top=lambda x: -56.0,
+                 apron_art=[("white", dash)], crest_shape=unary_union([box(-XE - 4, CREST0, XE + 4, CREST0 + 5), *(soft(q, 0.8) for q in shapes)]), crest_art=arts)
 
 
 def _friends():
-    ears = {0: [circle(8.5, q * 18, 22) for q in (-1, 1)],                                                           # bear
-            1: [soft(Polygon([(q * 8, 23), (q * 24, 14), (q * 22, 36)]), 1.5) for q in (-1, 1)],                         # cat
-            2: [soft(affinity.rotate(affinity.scale(circle(6), 1, 1.3), -q * 8).buffer(0), 1) and at(affinity.scale(circle(6.2), 1, 1.25), q * 9, 28, 1, -q * 10) for q in (-1, 1)],   # rabbit
-            3: [circle(7, 0, 27), circle(6, -9, 25), circle(6, 9, 25)],                                                  # curls
-            4: [soft(Polygon([(0, 24), (q * 14, 34), (q * 14, 22)]), 1.5) for q in (-1, 1)] + [circle(4, 0, 27)],         # bow
-            5: [circle(8.5, q * 24, 8) for q in (-1, 1)]}                                                                # monkey
-    nose = [("black", affinity.scale(circle(3.4), 1.2, 0.8)), ("black", soft(Polygon([(-3.6, 1.6), (3.6, 1.6), (0, -2.6)]), 0.6)), ("orange", circle(2.6)), None, None, ("orange", affinity.scale(circle(3), 1.5, 0.8))]
-    moods = (0, 5, 1, 2, 4, 3)
+    def two(p):
+        return [p, affinity.scale(p, -1, 1, origin=(0, 0))]
+    ears = [two(circle(8.5, 17.5, 18.5)),                                                                          # bear
+            two(soft(Polygon([(6, 22), (22, 13), (20.5, 31)]), 3.0)),                                              # cat
+            two(at(affinity.scale(circle(5.6), 1, 1.75), 8.5, 24, 1, -12)),                                        # rabbit
+            two(at(affinity.scale(circle(6.5), 1, 1.75), 25.2, 2, 1, 14)),                                         # dog
+            two(soft(Polygon([(10, 24), (24, 10), (25, 24)]), 3.2)),                                               # pig
+            two(circle(8.0, 25.5, 3))]                                                                             # monkey
+    ears = [unary_union(e).intersection(circle(REACH)) for e in ears]
+    moods = (0, 5, 1, 0, 4, 3)
 
     def art(k):
-        out = [("black", at(face(moods[k], 1.12), 0, 1))]
-        if nose[k]:
-            out.append((nose[k][0], at(nose[k][1], 0, 0.5)))
-        if k in (0, 5):
-            out += [("orange" if k else "black", circle(4, q * (24 if k else 18), 8 if k else 22)) for q in (-1, 1)]
+        inner = ears[k].difference(circle(24.2)).buffer(-1.9)
+        mask = {3: ears[k].difference(circle(20.5)).buffer(-0.6)}.get(k, inner)
+        out = [("black" if k in (0, 3) else "orange", mask)]
+        out.append(("black", at(face(moods[k], 1.12), 0, 2)))
         if k == 4:
-            out.append(("orange", unary_union([soft(Polygon([(0, 24), (q * 14, 34), (q * 14, 22)]), 1.5) for q in (-1, 1)] + [circle(4, 0, 27)]).buffer(-1.2)))
-        if k == 3:
-            out.append(("orange", unary_union(ears[3]).difference(circle(20))))
+            out = [out[0], ("black", unary_union([circle(3.1, q * 8, 8) for q in (-1, 1)])), ("orange", affinity.scale(circle(8.5), 1.25, 0.9)),
+                   ("black", unary_union([circle(1.9, q * 3.8, 0) for q in (-1, 1)])), ("black", arc(10, 235, 305, 2.4, 0, -3))]
+        nose = {0: affinity.scale(circle(3.6), 1.25, 0.8), 1: soft(Polygon([(-3.8, 3.2), (3.8, 3.2), (0, -1.4)]), 0.6), 2: circle(2.8, 0, 2), 3: affinity.scale(circle(4.4), 1.25, 0.85)}.get(k)
+        if nose is not None:
+            out.append(("orange" if k in (1, 2) else "black", at(nose, 0, 1.5)))
+        if k == 1:
+            out.append(("black", unary_union([LineString([(q * 11, 0), (q * 19, 2)]).buffer(0.9) for q in (-1, 1)] + [LineString([(q * 11, -3.5), (q * 19, -4.5)]).buffer(0.9) for q in (-1, 1)])))
         return out
     b = bumps(22, 2, 12)
-    return Theme("Friends", "Bear, cat, rabbit and friends tumble, then all look at you", "blue", ("orange", "orange"), ("white", "white"), "white", "orange", "blue", "blue", "orange", "blue",
-                 "orange", "white", "black", ("orange", "blue"), font="balsamiq", lowercase=True,
-                 cap_outline=lambda k: soft(unary_union([circle(26), *ears[k]]), 0.8), cap_art=art, gear_art=lambda k: [], apron_top=lambda x: -56 + 7 * abs(math.sin(math.pi * x / 36)),
-                 apron_art=[("orange", unary_union([at(heart(), q * x, -74, 12) for q in (-1, 1) for x in (108, 132, 156)]))],
-                 crest_shape=band([c for _, c in b]), crest_art=[("white", unary_union([circle(4.5, x, CREST0 + 8) for x, _ in b]))])
+    paw = unary_union([affinity.scale(circle(4.6), 1.1, 0.9), *(circle(1.9, x, z) for x, z in ((-5.4, 3.6), (-2.0, 6.4), (2.0, 6.4), (5.4, 3.6)))])
+    return Theme("Friends", "Bear, cat, rabbit, dog, pig and monkey tumble, then all look at you", "blue", "orange", "white", "white", "orange", ("orange", "orange"), ("white", "white"),
+                 "blue", "black", "orange", ("orange", "white", "black"), ("orange", "blue"), lowercase=True, cap_outline=lambda k: unary_union([circle(26), ears[k]]), cap_art=art,
+                 apron_top=lambda x: -55.0, apron_art=[("orange", unary_union([at(paw, q * x, z, 1, q * -15) for q in (-1, 1) for x, z in ((118, -82), (138, -74), (156, -84))]))],
+                 crest_shape=band([c for _, c in b]))
 
 
 THEMES: dict[str, Callable[[], Theme]] = {

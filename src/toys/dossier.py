@@ -66,6 +66,7 @@ def add(project: str, iteration: int, design: str, template: str, params: dict, 
     d = gallery.save(project, iteration, design, template, p.model_dump(), label, facts(a, t.__module__.replace(".", "/")),
                      brief.read_text(encoding="utf8") if brief.exists() else "")
     pictures(a, d, video)
+    full_check(next(v for v in gallery.versions(project) if v["dir"] == d))           # a variant is a new machine: never save it unchecked
     preview.sheet([(f.stem, f) for f in sorted(d.glob("[1-9a]-*.png"))], d / "sheet.png", 3, f"{design}, iteration {iteration}", 640)
     return d
 

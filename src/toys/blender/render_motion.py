@@ -52,7 +52,7 @@ for p in spec["parts"]:
     obs[p["id"]] = [(load(p["stl"], p["colour"]), Matrix(p["pose"]), 0.0)]
     for c, stl in p.get("inlay", []):
         # an inlay is flush with the surface; lift it by a hair so that the renderer shows it
-        obs[p["id"]].append((load(stl, c), Matrix(p["pose"]) @ Matrix.Translation((0, 0, -0.06)), 0.0))
+        obs[p["id"]].append((load(stl, c), Matrix(p["pose"]) @ Matrix.Translation((0, 0, -0.15)), 0.0))
 
 
 def pose(frame):
