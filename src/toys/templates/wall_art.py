@@ -191,16 +191,19 @@ def wave(a, b, lo, hi, n=80):
     return Polygon([*[(x, a + b * math.cos(2 * math.pi * x / 72)) for x in xs], *[(x, lo - hi * math.cos(2 * math.pi * x / 72)) for x in xs[::-1]]])
 
 
-def caterpillar(k: int, n: int, style: str = "feet") -> list:
-    """(colour role, shape), one panel each. Each panel alone shows a hump with feet; together they are one long animal."""
+def caterpillar(k: int, n: int, style: str = "feet", body_kind: str = "round") -> list:
+    """(colour role, shape), one panel each. Each panel alone shows a hump with feet; together they are one long animal.
+    `body_kind` "wave" is the slimmer body of round 6, kept for the designs picked from that round."""
     first, last = k == 0, k == n - 1
-    body = unary_union([Point(0, 3).buffer(22.5), wave(12, 2, -10, 2)])
+    wavy = body_kind == "wave"
+    body = wave(17, 7, -14, 5) if wavy else unary_union([Point(0, 3).buffer(22.5), wave(12, 2, -10, 2)])
     if style == "serpent":                                  # humps rising from the waves
         xs = np.linspace(-37, 37, 90)
         mid = lambda x: -8 + 17 * math.cos(2 * math.pi * x / 72)
         body = Polygon([*[(x, mid(x) + 8) for x in xs], *[(x, mid(x) - 8) for x in xs[::-1]]]).buffer(0)
     if first:
-        tail = unary_union([Point(-6, 3).buffer(18), Point(-21, -1).buffer(8.5)]).convex_hull
+        tail = (unary_union([Point(-6, 1.5).buffer(18), Point(-21, -2).buffer(8.5), box(-6, -14, 2, 19)]) if wavy
+                else unary_union([Point(-6, 3).buffer(18), Point(-21, -1).buffer(8.5)]).convex_hull)
         body = body.intersection(box(0, -60, 60, 60)).union(tail) if style != "serpent" else body
     if last:
         body = body.intersection(box(-60, -60, 0, 60)).union(Point(0, 4).buffer(27.5))
@@ -253,7 +256,7 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
     return out
 
 
-def faces(word: str, font: str, style: str, lowercase: bool, n: int, cat: str = "feet") -> dict[str, list[list]]:
+def faces(word: str, font: str, style: str, lowercase: bool, n: int, cat: str = "feet", cat_body: str = "round") -> dict[str, list[list]]:
     """Per kind and place: a list of (colour role, polygon). No two polygons of a panel overlap."""
     g = layout(word, font, lowercase)
     first = (n - len(g)) // 2
@@ -269,7 +272,7 @@ def faces(word: str, font: str, style: str, lowercase: bool, n: int, cat: str = 
         else:                                             # the tile's own pattern shows inside its letter
             items = [("ink", glyphs), ("accent", glyphs.buffer(-1.8).intersection(pattern(k, 0.5)))]
         res["name"].append(items)
-        res["caterpillar"].append(caterpillar(k, n, cat))
+        res["caterpillar"].append(caterpillar(k, n, cat, cat_body))
     area = box(-W / 2, -H / 2, W / 2, H / 2)
     for rows in res.values():
         for j, items in enumerate(rows):

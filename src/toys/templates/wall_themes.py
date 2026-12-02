@@ -166,6 +166,8 @@ class Theme:
     style: str = "sticker"
     lowercase: bool = False
     cat_style: str = "feet"
+    cat_body: str = "round"                      # "wave": the caterpillar of round 6
+    wheel_rim: bool = True                       # a crank-coloured rim on the middle wheel when the colours differ
     posts: tuple = (90, 210, 320)                # degrees; chosen to lie under the widest parts of the cap
     cap_outline: Callable[[int], Polygon] = lambda k: circle(26)
     cap_art: Callable[[int], list] = lambda k: []
@@ -291,9 +293,7 @@ def _bauhaus():
         arts.append((("orange", "blue")[k % 2], sh.buffer(-5, quad_segs=24, join_style="mitre")))
     return Theme("Bauhaus", "Circle, square, triangle: every column matches; one circle is a face", "white", "black", "black", "black", "black", ("orange", "blue"), ("white", "black"),
                  "white", "blue", "orange", ("orange", "black", "white"), ("orange", "blue"), font="rubik", style="solid", cat_style="geo", posts=(90, 205, 335),
-                 cap_outline=lambda k: caps[k % 3], cap_art=art, apron_top=lambda x: -56.0,
-                 apron_art=[i for q in (-1, 1) for i in (("orange", circle(9, q * 110, -78)), ("blue", box(q * 132 - 8, -86, q * 132 + 8, -70)),
-                                                    ("white", at(triangle(19), q * 154, -78)))],
+                 cap_outline=lambda k: caps[k % 3], cap_art=art, apron_top=lambda x: -56.0, cat_body="wave", wheel_rim=False,
                  crest_shape=soft(unary_union([crest, *shapes]).intersection(box(-XE - 4, CREST0, XE + 4, 300)), 0.8).union(crest), crest_art=arts)
 
 
@@ -306,12 +306,13 @@ def _ladybird():
              5: [(0, 7), (-14, 3), (14, 3), (-9, -13), (9, -13)], 6: [(-10, 8), (10, 8), (-15, -5), (15, -5), (-7, -17), (7, -17)]}
 
     def art(k):
-        wings = body.intersection(circle(23.2, 0, -1.5)).difference(circle(13, 0, 22)).difference(box(-1.0, -40, 1.0, 40))
+        wings = body.intersection(circle(24.2, 0, -1.5)).difference(circle(13, 0, 22)).difference(box(-1.0, -40, 1.0, 40))
         holes = unary_union([circle(4.3, x, z) for x, z in place[k + 1]])
         return [("orange", wings.difference(holes)), ("white", unary_union([circle(3.2, q * 5, 23) for q in (-1, 1)])), ("black", unary_union([circle(1.5, q * 4.6, 23.6) for q in (-1, 1)]))]
     leaves = unary_union([at(leaf(22, 10), q * x, z, 1, q * r) for q in (-1, 1) for x, z, r in ((118, -82, 25), (138, -85, -20), (156, -78, 30))])
     return Theme("Ladybirds", "Count the spots: one to six, and again on the caterpillar", "white", "green", "green", "green", "green", ("green", "orange"), ("black", "black"),
-                 "green", "white", "orange", ("green", "white", "black"), ("orange", "green"), cat_style="spots", posts=(90, 210, 320), cap_outline=lambda k: outline,
+                 "green", "white", "orange", ("green", "white", "black"), ("orange", "green"), cat_style="spots", cat_body="wave", wheel_rim=False,
+                 posts=(90, 210, 320), cap_outline=lambda k: outline,
                  cap_art=art, apron_top=hills((5, 235, 1.57), base=-54), apron_art=[("white", leaves)], crest_shape=band([c for _, c in b]))
 
 
@@ -469,7 +470,7 @@ def _friends():
 
 # Spool budget: each colour stays about 10% under a 1 kg spool (checked in the tests). The prisms hardly show between the
 # letter panels, so they and the feet take whichever colour has room.
-WHEEL = {'meadow': 'black', 'ocean': 'black', 'ladybird': 'black', 'sunshine': 'black', 'snail': 'black', 'town': 'blue', 'friends': 'black', 'contrast': 'white'}
+WHEEL = {'meadow': 'black', 'ocean': 'black', 'sunshine': 'black', 'snail': 'black', 'town': 'blue', 'friends': 'black', 'contrast': 'white'}
 BUDGET = {"meadow": dict(prism="orange"), "ladybird": dict(prism="orange"), "ocean": dict(feet="blue", prism="orange"), "bauhaus": dict(prism="blue"),
           "contrast": dict(prism="orange"), "sunshine": dict(prism="orange", feet="blue"), "snail": dict(prism="orange"),
           "town": dict(prism="blue", feet="black"), "friends": dict(prism="orange")}

@@ -106,7 +106,7 @@ def frame(points, azim=-62, elev=32, pad=1.12):
 def route(step):
     """Waypoints from outside to the final pose. Long first approaches are shortened so they stay in view."""
     pts, pos = [Vector((0, 0, 0))], Vector((0, 0, 0))
-    segs = [Vector(s) for s in step["removal"]]
+    segs = [Vector(s) for s in step["removal"] if not isinstance(s, dict)]      # small turns are not animated
     for i, s in enumerate(segs):
         last = i == len(segs) - 1
         pos = pos + (s if not last or s.length < size * 0.9 else s.normalized() * size * 0.9)

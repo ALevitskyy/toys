@@ -9,6 +9,8 @@ judging. Each lesson: the rule, then (source). User reactions outrank everything
 - Colors need a reason; a set that merely contrasts is not enough. (user, gear wall round 2)
 - The user loves a simple action with a surprising physical result more than detail. (user, ring stacker)
 - Letters must belong to the same world as the rest of the toy. (user, gear wall round 1)
+- The user picked round 6 Bauhaus and Ladybirds, the critic's own top two (7.19 and 7.25), over the later round-7 versions the critic had rated lower. Later polish that the critic asked for (apron shapes, a thicker rim, a darker middle wheel) did not win the user over: when a change lowers the score, keep the earlier version available. (user, gear wall pick)
+- After the pick the user asked for robustness, not more looks: it must assemble, not break, work, and need only printed parts. Rate practicality by what holds the parts together, not by how it looks assembled. (user, gear wall final)
 
 ## From the machine checks
 - Decoration near moving parts must be checked through the whole motion: an ornament once stood in the path of the letters. (ME2)

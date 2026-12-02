@@ -187,3 +187,154 @@ instance (b : List (Nat × Nat)) (js : List Job) : Decidable (WithinBudget b js)
   unfold WithinBudget; infer_instance
 
 end ToySpec
+
+namespace ToySpec
+
+/-! ## Bounds over intervals.
+
+A quantity `c * x₁ * … * xₙ / (y₁ * … * yₘ)` where every factor may lie anywhere in its own interval: a load, a length
+after printing error, the stiffness or strength of the plastic, friction. Stresses, strains, forces and torques are all
+of this form. The checker evaluates the worst corner; the theorems say that no other choice of values is worse. -/
+
+structure Iv where
+  lo : ℚ
+  hi : ℚ
+
+structure Ratio where
+  c : ℚ
+  num : List Iv
+  den : List Iv
+
+def Within (ivs : List Iv) (xs : List ℝ) : Prop :=
+  List.Forall₂ (fun (i : Iv) (x : ℝ) => (i.lo : ℝ) ≤ x ∧ x ≤ i.hi) ivs xs
+
+noncomputable def Ratio.val (r : Ratio) (xs ys : List ℝ) : ℝ := r.c * xs.prod / ys.prod
+
+/-- SPEC: whatever value each factor takes within its interval, the quantity is at most `lim`. -/
+def AtMost (r : Ratio) (lim : ℚ) : Prop := ∀ xs ys, Within r.num xs → Within r.den ys → r.val xs ys ≤ lim
+
+/-- SPEC: whatever value each factor takes within its interval, the quantity is at least `lim`. -/
+def AtLeast (r : Ratio) (lim : ℚ) : Prop := ∀ xs ys, Within r.num xs → Within r.den ys → (lim : ℝ) ≤ r.val xs ys
+
+def Ratio.sane (r : Ratio) : Bool :=
+  decide (0 ≤ r.c) && r.num.all (fun i => decide (0 ≤ i.lo ∧ i.lo ≤ i.hi)) && r.den.all (fun i => decide (0 < i.lo ∧ i.lo ≤ i.hi))
+def Ratio.upper (r : Ratio) : ℚ := r.c * (r.num.map Iv.hi).prod / (r.den.map Iv.lo).prod
+def Ratio.lower (r : Ratio) : ℚ := r.c * (r.num.map Iv.lo).prod / (r.den.map Iv.hi).prod
+def atMost (r : Ratio) (lim : ℚ) : Bool := r.sane && decide (r.upper ≤ lim)
+def atLeast (r : Ratio) (lim : ℚ) : Bool := r.sane && decide (lim ≤ r.lower)
+
+lemma cast_prod (l : List ℚ) : ((l.prod : ℚ) : ℝ) = (l.map (fun q : ℚ => (q : ℝ))).prod := by
+  induction l with
+  | nil => simp
+  | cons a t ih => simp [List.prod_cons, ih]
+
+lemma within_bounds : ∀ (ivs : List Iv) (xs : List ℝ), (∀ i ∈ ivs, 0 ≤ i.lo) → Within ivs xs →
+    ((ivs.map Iv.lo).prod : ℝ) ≤ xs.prod ∧ xs.prod ≤ ((ivs.map Iv.hi).prod : ℝ) ∧ 0 ≤ ((ivs.map Iv.lo).prod : ℝ)
+  | [], [], _, _ => by simp
+  | i :: is, x :: xs, h0, .cons hx hr => by
+    have ih := within_bounds is xs (fun j hj => h0 j (List.mem_cons_of_mem _ hj)) hr
+    have hl : (0 : ℝ) ≤ i.lo := by exact_mod_cast h0 i (List.mem_cons_self ..)
+    simp only [List.map_cons, List.prod_cons] at ih ⊢
+    push_cast at ih ⊢
+    obtain ⟨h1, h2, h3⟩ := ih
+    refine ⟨?_, ?_, mul_nonneg hl h3⟩
+    · exact mul_le_mul hx.1 h1 h3 (le_trans hl hx.1)
+    · exact mul_le_mul hx.2 h2 (le_trans h3 h1) (le_trans hl hx.1 |>.trans hx.2)
+
+lemma sane_parts {r : Ratio} (h : r.sane = true) :
+    0 ≤ r.c ∧ (∀ i ∈ r.num, 0 ≤ i.lo) ∧ (∀ i ∈ r.den, 0 < i.lo) := by
+  simp only [Ratio.sane, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  exact ⟨h.1.1, fun i hi => (h.1.2 i hi).1, fun i hi => (h.2 i hi).1⟩
+
+theorem atMost_sound {r : Ratio} {lim : ℚ} (h : atMost r lim = true) : AtMost r lim := by
+  intro xs ys hx hy
+  simp only [atMost, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hc, hn, hd⟩ := sane_parts h.1
+  obtain ⟨_, nx, _⟩ := within_bounds r.num xs hn hx
+  obtain ⟨dy, _, dl⟩ := within_bounds r.den ys (fun i hi => le_of_lt (hd i hi)) hy
+  have hpos : (0 : ℝ) < ((r.den.map Iv.lo).prod : ℝ) := by
+    have : (0 : ℚ) < (r.den.map Iv.lo).prod := List.prod_pos (by simpa using hd)
+    exact_mod_cast this
+  have hxs : (0 : ℝ) ≤ xs.prod := le_trans (within_bounds r.num xs hn hx).2.2 (within_bounds r.num xs hn hx).1
+  have hup : (r.upper : ℝ) ≤ lim := by exact_mod_cast h.2
+  have hcr : (0 : ℝ) ≤ r.c := by exact_mod_cast hc
+  have hnum : (0 : ℝ) ≤ r.c * ((r.num.map Iv.hi).prod : ℝ) := mul_nonneg hcr (le_trans hxs nx)
+  have hys0 : (0 : ℝ) ≤ ys.prod := le_trans hpos.le dy
+  calc r.val xs ys = r.c * xs.prod / ys.prod := rfl
+    _ ≤ r.c * ((r.num.map Iv.hi).prod : ℝ) / ys.prod := by
+        gcongr
+    _ ≤ r.c * ((r.num.map Iv.hi).prod : ℝ) / ((r.den.map Iv.lo).prod : ℝ) := by
+        gcongr
+    _ = r.upper := by simp [Ratio.upper]
+    _ ≤ lim := hup
+
+theorem atLeast_sound {r : Ratio} {lim : ℚ} (h : atLeast r lim = true) : AtLeast r lim := by
+  intro xs ys hx hy
+  simp only [atLeast, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hc, hn, hd⟩ := sane_parts h.1
+  obtain ⟨nl, _, nl0⟩ := within_bounds r.num xs hn hx
+  obtain ⟨dl, du, dl0⟩ := within_bounds r.den ys (fun i hi => le_of_lt (hd i hi)) hy
+  have hpos : (0 : ℝ) < ((r.den.map Iv.lo).prod : ℝ) := by
+    have : (0 : ℚ) < (r.den.map Iv.lo).prod := List.prod_pos (by simpa using hd)
+    exact_mod_cast this
+  have hys : (0 : ℝ) < ys.prod := lt_of_lt_of_le hpos dl
+  have hlo : (lim : ℝ) ≤ r.lower := by exact_mod_cast h.2
+  have hhi0 : (0 : ℝ) ≤ ((r.den.map Iv.hi).prod : ℝ) := le_trans hys.le du
+  have hcr : (0 : ℝ) ≤ r.c := by exact_mod_cast hc
+  calc (lim : ℝ) ≤ r.lower := hlo
+    _ = r.c * ((r.num.map Iv.lo).prod : ℝ) / ((r.den.map Iv.hi).prod : ℝ) := by simp [Ratio.lower]
+    _ ≤ r.c * xs.prod / ((r.den.map Iv.hi).prod : ℝ) := by gcongr
+    _ ≤ r.c * xs.prod / ys.prod := by
+        have hx0 : (0 : ℝ) ≤ r.c * xs.prod := mul_nonneg hcr (le_trans nl0 nl)
+        gcongr
+
+/-! ## Fits under printing error.  Micrometres.
+
+`gap` is measured in the model: a clearance that must stay open, or an overlap (a barb behind its lip) that must stay
+closed. Each of the two printed surfaces that make it may lie up to `err` away from the model, either way. -/
+
+structure Fit where
+  gap : Int
+  need : Int
+
+/-- SPEC: however both surfaces are off, by at most `err` each, at least `need` remains. -/
+def KeepsGap (err : Int) (fs : List Fit) : Prop :=
+  ∀ f ∈ fs, ∀ e₁ e₂ : ℝ, |e₁| ≤ err → |e₂| ≤ err → (f.need : ℝ) ≤ f.gap - e₁ - e₂
+
+def keepsGap (err : Int) (fs : List Fit) : Bool := fs.all fun f => decide (f.need + 2 * err ≤ f.gap)
+
+theorem keepsGap_sound {err : Int} {fs : List Fit} (h : keepsGap err fs = true) : KeepsGap err fs := by
+  intro f hf e₁ e₂ h₁ h₂
+  have hb := List.all_eq_true.mp h f hf
+  simp only [decide_eq_true_eq] at hb
+  have hr : ((f.need + 2 * err : Int) : ℝ) ≤ f.gap := by exact_mod_cast hb
+  push_cast at hr
+  have := (abs_le.mp h₁).2
+  have := (abs_le.mp h₂).2
+  linarith
+
+/-! ## Nothing comes loose, and the plan builds it.  Parts are numbers `0 … n-1`; directions `0 … 5` are ±x, ±y, ±z. -/
+
+/-- SPEC: in the finished toy every part, pushed in any of the six directions, runs into another part.
+`stops` lists (part, direction, the part that stops it). -/
+def AllHeld (n : Nat) (stops : List (Nat × Nat × Nat)) : Prop :=
+  ∀ p < n, ∀ d < 6, ∃ s ∈ stops, s.1 = p ∧ s.2.1 = d ∧ s.2.2 ≠ p ∧ s.2.2 < n
+
+instance (n : Nat) (s : List (Nat × Nat × Nat)) : Decidable (AllHeld n s) := by unfold AllHeld; infer_instance
+
+/-- SPEC: the plan adds every one of the `n` parts exactly once, and every step's path was found free. -/
+def PlanBuilds (n : Nat) (order : List Nat) (free : List Bool) : Prop :=
+  order.Nodup ∧ (∀ p < n, p ∈ order) ∧ (∀ p ∈ order, p < n) ∧ free.length = order.length ∧ ∀ b ∈ free, b = true
+
+instance (n : Nat) (o : List Nat) (f : List Bool) : Decidable (PlanBuilds n o f) := by unfold PlanBuilds; infer_instance
+
+/-- SPEC: every item on the parts list is printed, in a colour on the shelf: no screws, glue, springs or magnets. -/
+structure Item where
+  printed : Bool
+  colour : Nat
+
+def PrintedOnly (owned : List Nat) (bom : List Item) : Prop := ∀ i ∈ bom, i.printed = true ∧ i.colour ∈ owned
+
+instance (o : List Nat) (b : List Item) : Decidable (PrintedOnly o b) := by unfold PrintedOnly; infer_instance
+
+end ToySpec

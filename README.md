@@ -52,6 +52,18 @@ caterpillar), ten visual themes (`--set theme=night`). Beyond the usual checks i
 | SP2-SP4 | gear ratio, letters strictly in order, every round ends with one whole scene | P |
 | SP6-SP7 | at most 4 colours per print, all owned; filament per colour within the spools in `profiles/workshop.toml` | P |
 | EC1-EC5 | grams, whether a cavity would save anything, purge waste, spools, print time (multi-colour slicing) | S |
+| RB1 | abuse loads (ASTM F963 pull 67 N, press 111 N, a toddler leaning 111 N) on crank, bushing, landscape, cap hooks, pegs: stress x 2 below the lowest strength | H, P |
+| RB2 | the slip clutch holds at least 3 x the estimated running torque and slips below the limit of the parts behind it; its spring stays under 1% strain | H, P |
+| RB3 | everything behind the clutch (letter-drive teeth, gear teeth, dowels) survives the clutch's highest slip torque x 1.5; snap strains under 2% | H, P |
+| RB4 | every running gap, snap overlap and clearance still holds with each printed surface 0.075 mm off | C, P |
+| RB5 | in the finished toy every part, pushed in any of six directions, runs into another part: nothing comes loose | C, P |
+| RB6, RB7 | the plan adds every part once along a free path (snaps flexed); the parts list is printed parts only | C, P |
+
+The robustness bounds (`src/toys/robust.py`, figures in `profiles/materials.toml`) are written as `c * x1 * ... / (y1 * ...)`
+with every input a range: the load, each printed dimension +-2 x 0.075 mm, the plastic's stiffness and strength, friction.
+Lean proves the worst corner of every range is still within its limit (`AtMost`, `AtLeast` in `lean/ToySpec.lean`); the
+formulas themselves (beam bending, Lewis, Castigliano for the clutch arm) are textbook models and are trusted.
+`toys.sections` draws cut-aways of the joints for inspection.
 
 ## Designing with critique
 

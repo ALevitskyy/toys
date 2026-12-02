@@ -54,7 +54,7 @@ def test_artwork_stays_on_the_panel_and_does_not_overlap(style):
 
 
 def test_parts_are_sound_and_unique(wall):
-    assert len(wall.parts) == len({p.id for p in wall.parts}) == 62
+    assert len(wall.parts) == len({p.id for p in wall.parts}) == 65
     for p in wall.parts:
         assert p.mesh.is_watertight and manifold(p.mesh).status().name == "NoError", p.id
         for _, m in p.inlay:
@@ -203,10 +203,57 @@ def test_panels_fit_only_their_own_face():
                 assert (over < 1e-3) == (other == kind), (even, kind, other, over)
 
 
-def test_strength_estimate_warns_when_pushed_hard(wall):
-    soft = {r.subject: r.status for r in g.strength(wall, push=5)}
-    hard = {r.subject: r.status for r in g.strength(wall, push=60)}
-    assert soft["letter drive teeth"] == "pass" and hard["letter drive teeth"] == "warn" and hard["front gear teeth"] == "warn"
+# ---- robustness ----------------------------------------------------------------------------------------
+def test_every_load_bound_holds(wall):
+    bad = [(b.subject, b.worst(), b.limit) for b in g.robust_bounds(wall).bounds if not b.ok()]
+    assert not bad
+
+
+def test_a_stiff_clutch_spring_no_longer_protects_the_letters(wall):
+    import dataclasses
+    stiff = {b.subject: b.ok() for b in g.robust_bounds(wall, dataclasses.replace(g.CLUTCH, t=4.5)).bounds}
+    assert not stiff["letter drive teeth"]
+    deep = {b.subject: b.ok() for b in g.robust_bounds(wall, dataclasses.replace(g.CLUTCH, depth=5.0, t=4.0)).bounds}
+    assert not deep["clutch arm strain"]
+    soft = {b.subject: b.ok() for b in g.robust_bounds(wall, dataclasses.replace(g.CLUTCH, t=1.6)).bounds}
+    assert not soft["clutch holds"], "a limp spring slips while the letters are merely turning"
+
+
+def test_the_bound_is_the_worst_corner():
+    from toys.robust import F, Bound
+    b = Bound("RB1", "x", "x", 2.0, [F(1, 3, "a")], [F(2, 4, "b")], 10)
+    assert b.worst() == 3.0
+    lo = Bound("RB1", "x", "x", 2.0, [F(1, 3, "a")], [F(2, 4, "b")], 0.4, most=False)
+    assert lo.worst() == 0.5 and lo.ok()
+
+
+def test_clutch_bumps_sit_in_their_notches(wall):
+    gap = manifold(wall.part("clutch_spring").placed).min_gap(manifold(wall.part("middle_wheel").placed), 2.0)
+    assert 0.08 <= gap <= 0.2
+    turned = manifold(wall.part("clutch_spring").placed).transform(g.Ry(10, (g.COMP[0], 0, g.COMP[1]))[:3])
+    assert (turned ^ manifold(wall.part("middle_wheel").placed)).volume() > 1, "turned by hand, the bumps must ride up the notches"
+
+
+def test_snaps_hold_and_go_in_only_when_flexed(wall):
+    from toys import checks
+    pin, squeezed = g.pin_world("pin_foot_left"), g.pin_world("pin_foot_left", squeezed=True)
+    chassis = manifold(wall.part("chassis_left").placed)
+    assert checks.travel(pin, [chassis], np.array([-1.0, 0, 0]), 90) < 1.0, "barbs must catch behind the wall"
+    assert checks.travel(squeezed, [chassis], np.array([-1.0, 0, 0]), 90) == 90
+    cap, gear = manifold(wall.part("cap_3").placed), manifold(wall.part("gear_3").placed)
+    assert checks.travel(cap, [gear], np.array([0, -1.0, 0]), 60) < 1.0, "a straight pull must not take a cap off"
+    assert checks.turn_travel(cap, [gear], (g.gx(2), 0, 0), (0, 1, 0), g.SNAP_TURN) < 0.5, "the spring finger stops the cap turning out of its lock"
+
+
+def test_a_part_without_its_pins_is_found_loose(wall):
+    from toys import robust
+    keep = [p for p in wall.parts if not p.id.startswith("pin_beam")]
+    a = Assembly("x", keep, [Step(p.id, []) for p in keep], 36)
+    mans = {p.id: manifold(p.placed) for p in keep}
+    held = robust.holders(a, mans, only={"crest_left", "crest_right"})
+    assert any(h is None for h in held.values())
+    held = robust.holders(wall, {p.id: manifold(p.placed) for p in wall.parts}, only={"crest_left", "crest_right", "cap_1", "pin_foot_middle", "foot_middle"})
+    assert all(h is not None for h in held.values()), held
 
 
 # ---- economy -----------------------------------------------------------------------------------------
@@ -253,6 +300,21 @@ def test_specs_proved(wall, tmp_path):
     plan = {"jobs": [job("a", 300, {"#f4f2ec": 300.0})]}
     res = spec.prove(wall, tmp_path, plan, {"white": 1000})
     assert [r.level for r in res] == ["P"] * 7 and all(r.status == "pass" for r in res)
+
+
+@lean_only
+def test_robust_claims_are_proved_and_false_ones_rejected(wall, tmp_path):
+    import copy
+    from toys import robust
+    from toys.robust import F, Bound
+    a = copy.copy(wall)
+    rb = robust.Robust(err=0.075)
+    rb.bounds = [Bound("RB1", "fine", "fine", 6, [F(0, 10, "F"), F(0, 5, "L")], [F(9, 11, "b"), F(3, 4, "h"), F(3, 4, "h")], 5.0),
+                 Bound("RB1", "too weak", "too weak", 6, [F(0, 10, "F"), F(0, 5, "L")], [F(9, 11, "b"), F(3, 4, "h"), F(3, 4, "h")], 3.0)]
+    rb.fits = [("ok", 0.3, 0.02, ""), ("tight", 0.1, 0.02, "")]
+    a.robust = rb
+    res = {r.subject: r.status for r in spec.prove(a, tmp_path, None, {"white": 1000}) if r.check.startswith("RB")}
+    assert res == {"fine": "pass", "too weak": "fail", "fits under printing error": "fail"}
 
 
 @lean_only

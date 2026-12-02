@@ -11,7 +11,7 @@ import numpy as np
 
 from . import OUT, blender, checks, economy, lean, slicer, spec, video
 from .geom import mesh_hash
-from .models import Assembly, Report
+from .models import Assembly, Report, seg_json
 from .templates import TEMPLATES
 
 
@@ -127,7 +127,7 @@ def scene(b: Build) -> dict:
     return {"toy": b.slug, "template": b.template, "params": b.params,
             "parts": [{"id": p.id, "stl": str(b.dir / "stl" / f"{p.id}.stl"), "colour": p.colour,
                        "pose": np.asarray(p.pose).tolist(), "hash": mesh_hash(p.mesh)} for p in b.assembly.parts],
-            "steps": [{"part": s.part, "removal": [list(map(float, r)) for r in s.removal], "hint": s.hint}
+            "steps": [{"part": s.part, "removal": [seg_json(r) for r in s.removal], "hint": s.hint}
                       for s in b.assembly.steps]}
 
 
@@ -137,9 +137,19 @@ def prove(b: Build, with_motion: bool = True) -> Build:
         if b.assembly.mechanism:
             f = b.dir / "print" / "plan.json"
             plan = {"jobs": json.loads(f.read_text(encoding="utf8"))} if f.exists() else None
-            _replace(b, "SP", spec.prove(b.assembly, b.dir / "lean", plan, spec.workshop()["spools"]))
+            got = spec.prove(b.assembly, b.dir / "lean", plan, spec.workshop()["spools"])
+            _replace(b, "SP", [r for r in got if r.check.startswith("SP")])
+            _merge(b, [r for r in got if not r.check.startswith("SP")])
         save_report(b)
     return b
+
+
+def _merge(b: Build, res: list) -> None:
+    """Lean's word on a check replaces the computed result with the same check and subject."""
+    keys = {(r.check, r.subject) for r in res}
+    b.report.results = [r for r in b.report.results if (r.check, r.subject) not in keys] + res
+    if any(r.status in ("fail", "unknown") for r in res):
+        b.report.verdict = "fail"
 
 
 def _replace(b: Build, prefix: str, res: list) -> None:

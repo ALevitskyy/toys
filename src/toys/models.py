@@ -55,11 +55,24 @@ class Part:
 
 @dataclass
 class Step:
-    """Add `part`. `removal` is the path OUT of the final pose (assembly is the reverse)."""
+    """Add `part`. `removal` is the path OUT of the final pose (assembly is the reverse): translations (x, y, z), or
+    ("turn", centre, axis, degrees) for a small turn about an axis."""
     part: str
     removal: list[tuple[float, float, float]]
     hint: str = ""
     held: float | None = None     # allowed sideways travel (mm) once in place; None = no claim
+    flex: dict[str, Any] = field(default_factory=dict)   # part id -> Part as it is while this step happens (a snap pressed in)
+
+
+def seg_json(seg):
+    """A removal segment as JSON: [x, y, z] or {"turn": centre, "axis": axis, "degrees": d}."""
+    if isinstance(seg[0], str):
+        return {"turn": list(map(float, seg[1])), "axis": list(map(float, seg[2])), "degrees": float(seg[3])}
+    return list(map(float, seg))
+
+
+def seg_from_json(j):
+    return ("turn", tuple(j["turn"]), tuple(j["axis"]), j["degrees"]) if isinstance(j, dict) else tuple(j)
 
 
 @dataclass

@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import trimesh
 
 from . import ROOT, certificate, motion
 from .models import Assembly, Report
@@ -78,10 +79,18 @@ def check_motion(a: Assembly, out: Path) -> dict[str, dict]:
         if placed:
             stats = {"segments": 0, "leaves": 0, "missing": []}
             pos = np.zeros(3, np.int64)
+            here = {q: motion.to_um(s.flex[q].placed) if q in s.flex else tris[q] for q in [*placed, s.part]}
+            mover = here[s.part]
             for j, seg in enumerate(s.removal):
+                if isinstance(seg[0], str):                     # a turn: the checker proves straight moves only
+                    stats["missing"].append(f"segment {j + 1} (a {seg[3]:g} degree turn)")
+                    _, centre, axis, deg = seg
+                    m = trimesh.transformations.rotation_matrix(np.radians(deg), np.asarray(axis, float), np.asarray(centre, float))
+                    mover = np.round(trimesh.transform_points((mover / 1000).reshape(-1, 3), m).reshape(-1, 3, 3) * 1000).astype(np.int64)
+                    continue
                 end = pos + np.round(np.array(seg) * 1000).astype(np.int64)
                 for q in placed:
-                    c = motion.search(tris[s.part], tris[q], pos, end)
+                    c = motion.search(mover, here[q], pos, end)
                     stats["segments"] += 1
                     if c is None:
                         stats["missing"].append(f"segment {j + 1} against {q}")

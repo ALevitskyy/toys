@@ -20,7 +20,8 @@ class Mechanism:
     min_tilt: float = 15.0
     gears: tuple | None = None                     # tooth counts (drivers, driven) from the crank to the last stage
     spins: list = field(default_factory=list)      # (part, axis x, axis z, required distance from the floor) about y
-    estimates: Callable | None = None              # rough strength figures, level H
+    estimates: Callable | None = None              # rough figures, level H
+    robust: Callable | None = None                 # (assembly, results) -> robust.Robust: loads, clutch, fits, retention
 
 
 def free_play(gear, shaft, theta: float, law: Callable[[float], float], span: float = 20.0, res: float = 0.05) -> tuple[float, float]:

@@ -32,7 +32,7 @@ def jobs(a: Assembly) -> list[tuple[str, str, list]]:
         g.setdefault((p.colour, economy.kind(p), bool(p.inlay), p.supports_ok), []).append(p)
     out = []
     for (colour, cls, inlay, _), ps in g.items():
-        size = 9 if inlay else 40
+        size = 6 if inlay else 40          # six two-colour parts leave room for the wipe tower
         for i in range(0, len(ps), size):
             tag = "panels" if inlay else cls
             out.append((f"{len(out) + 1}-{NAMES.get(colour, colour.strip('#'))}-{tag}", cls, ps[i:i + size]))
@@ -42,8 +42,14 @@ def jobs(a: Assembly) -> list[tuple[str, str, list]]:
 def slice_all(a: Assembly, out: Path, filament: str = "Bambu PLA Basic @BBL X1C") -> dict:
     out.mkdir(parents=True, exist_ok=True)
     plan = []
-    for name, cls, ps in jobs(a):
+    todo = list(jobs(a))
+    while todo:
+        name, cls, ps = todo.pop(0)
         r = economy.slice_job(ps, out / f"{name}.gcode.3mf", out / "work", cls, filament)
+        if not r["ok"] and "conflict" in (r.get("error") or "") and len(ps) > 1:     # too crowded for the wipe tower: halve it
+            half = (len(ps) + 1) // 2
+            todo[:0] = [(f"{name}a", cls, ps[:half]), (f"{name}b", cls, ps[half:])]
+            continue
         raw = r.pop("raw", [])
         r["changes"] = sum(p.get("filament_change_times", 0) for p in raw)
         plan.append({"job": name, "class": cls, "parts": [p.id for p in ps], **r})
@@ -142,6 +148,11 @@ def lean_source(a: Assembly, plan: dict | None, owned: dict[str, float]) -> tupl
         bud = ", ".join(f"({cols[c]}, {int(owned[NAMES[c]] * 1000)})" for c in cols if NAMES.get(c) in owned)
         s += [f"theorem toy_budget : WithinBudget [{bud}] jobs := by decide +kernel", "#print axioms toy_budget", ""]
         claims["toy_budget"] = "all prints together fit in " + ", ".join(f"{owned[NAMES[c]]:.0f} g {NAMES[c]}" for c in cols if NAMES.get(c) in owned)
+    if getattr(a, "robust", None) is not None:
+        from . import robust
+        extra, more = robust.lean_source(a.robust, list(owned))
+        s += ["", "-- robustness: loads, the clutch, fits under printing error, nothing loose, the plan, printed parts only"] + extra
+        claims.update(more)
     return "\n".join(s), claims
 
 
@@ -164,9 +175,15 @@ def prove(a: Assembly, out: Path, plan: dict | None = None, owned: dict[str, flo
     res = []
     trust = {"toy_balanced": " (volumes and centroids taken from the meshes)", "toy_spins": " (radii taken from the meshes)", "toy_budget": " (weights taken from the slicer)",
              "toy_loadable": " (colours taken from the slicer)"}
-    for i, (name, text) in enumerate(claims.items()):
+    i = 0
+    for name, text in claims.items():
         ok = name in seen and name not in broken
-        res.append(R(f"SP{i + 1}", name.replace("toy_", ""), ok, "P" if ok else "C",
+        if isinstance(text, tuple):                       # a robustness claim: it upgrades (or fails) the check it belongs to
+            check, subject, words = text
+            res.append(R(check, subject, ok, "P" if ok else "C", words + ("; proved in Lean" if ok else ": Lean did NOT accept this")))
+            continue
+        i += 1
+        res.append(R(f"SP{i}", name.replace("toy_", ""), ok, "P" if ok else "C",
                      text + trust.get(name, "") + ("; proved in Lean" if ok else ": Lean did NOT accept this")))
     return res
 

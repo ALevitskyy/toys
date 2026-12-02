@@ -1,0 +1,34 @@
+# Material, printer and abuse figures that the robustness bounds (src/toys/robust.py) use. Every figure is a range or a
+# deliberately low value; changing this file changes what the Lean proofs say.
+
+[pla]
+# Bambu PLA Basic data sheet V2.0 (annealed ISO specimens): bending strength 76 MPa along the layers, 68 MPa across
+# them; tensile 39 / 35 MPa; bending modulus about 2.75 GPa. Real prints of toys are not annealed and their layers bond
+# less well, so the lower ends below are taken well under the sheet: two thirds along the layers, under half across.
+modulus = [2300.0, 3300.0]          # MPa
+bend_along = [50.0, 79.0]           # MPa, bending, stress along the layers
+bend_across = [30.0, 70.0]          # MPa, bending that pulls layers apart
+pull_across = [17.0, 38.0]          # MPa, tension that pulls layers apart
+shear_across = [10.0, 25.0]         # MPa, layers sliding on each other
+friction = [0.20, 0.45]             # PLA on PLA, dry
+strain_once = 0.020                 # a snap that is pressed in once, or a few times
+strain_often = 0.010                # a spring that flexes again and again (the clutch)
+
+[print]
+error = 0.075                       # mm: any printed surface may lie this far from the model, in either direction
+
+[safety]
+factor = 2.0                        # every stress at most half the lowest strength
+behind_clutch = 1.5                 # parts behind the clutch: their load is already the clutch's worst corner (stiffest
+                                    # plastic, thickest print, highest friction, deepest notch at once), so 1.5 on top
+running_gap = 0.02                  # mm left between moving parts when both surfaces are off by `error` toward each other
+snap_overlap = 0.20                 # mm a barb or hook still overlaps its lip when both are off by `error`
+clutch_margin = 3.0                 # the clutch holds at least this many times the estimated running torque
+
+[loads]
+# ASTM F963-23 use-and-abuse tests at the levels for 36 to 96 months (the toy is rated 3+), which are also above the
+# levels for younger children: tension 15 lbf, compression 30 lbf, torque 4 in-lbf.
+pull = 67.0                         # N, tension test, in any direction, on anything a child can grip
+press = 133.0                       # N, compression test, through a 28.6 mm disc
+lean = 133.0                        # N, pressing down on the knob (the compression load, applied there)
+twist = 450.0                       # N mm, torsion test

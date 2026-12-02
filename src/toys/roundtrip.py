@@ -11,7 +11,7 @@ import trimesh
 
 from . import OUT, blender, checks, pipeline
 from .geom import manifold, mesh_hash, snap
-from .models import Assembly, Part, Step
+from .models import Assembly, Part, Step, seg_from_json, seg_json
 from .templates import TEMPLATES
 
 
@@ -53,7 +53,7 @@ def write_assembly(a: Assembly, path: Path) -> None:
         "name": a.name, "age_months": a.age_months, "notes": a.notes,
         "parts": [{"id": p.id, "colour": p.colour, "pose": np.asarray(p.pose).tolist(), "is_ball": p.is_ball,
                    "supports_ok": p.supports_ok, "v": p.mesh.vertices.tolist(), "f": p.mesh.faces.tolist()} for p in a.parts],
-        "steps": [{"part": s.part, "removal": [list(map(float, r)) for r in s.removal], "hint": s.hint, "held": s.held}
+        "steps": [{"part": s.part, "removal": [seg_json(r) for r in s.removal], "hint": s.hint, "held": s.held}
                   for s in a.steps]}), encoding="utf8")
 
 
@@ -61,7 +61,7 @@ def read_assembly(path: Path) -> Assembly:
     j = json.loads(path.read_text(encoding="utf8"))
     parts = [Part(p["id"], None, p["colour"], np.array(p["pose"], float), p["is_ball"], p["supports_ok"], "mesh",
                   trimesh.Trimesh(np.array(p["v"], float), np.array(p["f"], int), process=False)) for p in j["parts"]]
-    steps = [Step(s["part"], [tuple(r) for r in s["removal"]], s["hint"], s["held"]) for s in j["steps"]]
+    steps = [Step(s["part"], [seg_from_json(r) for r in s["removal"]], s["hint"], s["held"]) for s in j["steps"]]
     return Assembly(j["name"], parts, steps, j["age_months"], notes=j["notes"])
 
 

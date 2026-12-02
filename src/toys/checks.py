@@ -290,6 +290,42 @@ def travel(mover, others, d, dist: float, eps: float = 0.02) -> float:
     return dist
 
 
+def turn_travel(mover, others, centre, axis, degrees: float, eps: float = 0.02) -> float:
+    """Degrees `mover` can turn about the axis before touching `others`. No point moves further than r * angle, so turning
+    by gap / r cannot cause contact."""
+    c, ax = np.asarray(centre, float), np.asarray(axis, float) / np.linalg.norm(axis)
+    lo, hi = np.array(mover.bounding_box()[:3]), np.array(mover.bounding_box()[3:])
+    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - c
+    r = max(float(np.linalg.norm(v - np.dot(v, ax) * ax)) for v in corners)
+    t, sign = 0.0, np.sign(degrees)
+    while t < abs(degrees):
+        rot = trimesh.transformations.rotation_matrix(np.radians(sign * t), ax, c)[:3]
+        here = mover.transform(rot)
+        g = min((here.min_gap(o, REACH) for o in others), default=REACH)
+        if g < eps:
+            return t
+        t += max(np.degrees(0.999 * g / r), 1e-4)
+    return abs(degrees)
+
+
+def _segment(mover, others, seg, pos):
+    """Moves `mover` (already at `pos`) along one removal segment. Returns (completed, new pos or the point it stopped,
+    the transform after the segment)."""
+    if isinstance(seg[0], str):                        # ("turn", centre, axis, degrees)
+        _, centre, axis, deg = seg
+        got = turn_travel(mover, others, centre, axis, deg)
+        rot = trimesh.transformations.rotation_matrix(np.radians(deg), np.asarray(axis, float), np.asarray(centre, float))
+        return got >= abs(deg) - 1e-6, pos, rot
+    seg = np.array(seg, float)
+    n = np.linalg.norm(seg)
+    got = travel(mover, others, seg / n, n)
+    if got < n - 1e-6:
+        return False, pos + seg / n * got, None
+    m = np.eye(4)
+    m[:3, 3] = seg
+    return True, pos + seg, m
+
+
 def check_assembly(a: Assembly, prof: dict) -> list[CheckResult]:
     out, lim = [], prof["assembly"]
     mans = {p.id: manifold(p.placed) for p in a.parts}
@@ -312,21 +348,21 @@ def check_assembly(a: Assembly, prof: dict) -> list[CheckResult]:
                      f"smallest gap {worst[0]:.3f} mm ({worst[1]} / {worst[2]})", measured=worst[0], limit=lim["min_gap"]))
     placed: list[str] = []
     for s in a.steps:
-        others = [mans[q] for q in placed]
+        others = [mans[q] if q not in s.flex else manifold(s.flex[q].placed) for q in placed]
         if placed:
+            mover = manifold(s.flex[s.part].placed) if s.part in s.flex else mans[s.part]
             pos, fine, blocked = np.zeros(3), True, None
             for seg in s.removal:
-                seg = np.array(seg, float)
-                n = np.linalg.norm(seg)
-                got = travel(mans[s.part].translate(pos.tolist()), others, seg / n, n)
-                if got < n - 1e-6:
-                    fine, blocked = False, pos + seg / n * got
+                ok_, pos, m = _segment(mover, others, seg, pos)
+                if not ok_:
+                    fine, blocked = False, pos
                     break
-                pos = pos + seg
+                mover = mover.transform(m[:3])
             free = fine and bool(s.removal)
-            out.append(R("AS3", s.part, free, "C", "insertion path is collision-free" if free else "insertion path is blocked",
+            how = f" with {', '.join(sorted(s.flex))} flexed as while snapping" if s.flex else ""
+            out.append(R("AS3", s.part, free, "C", ("insertion path is collision-free" if free else "insertion path is blocked") + how,
                          location=tuple(map(float, blocked)) if blocked is not None else None))
-            if s.held is not None and s.removal:
+            if s.held is not None and s.removal and not isinstance(s.removal[0][0], str):
                 d = np.array(s.removal[0], float)
                 d /= np.linalg.norm(d)
                 u = np.cross(d, [1, 0, 0] if abs(d[0]) < 0.9 else [0, 1, 0])
@@ -382,6 +418,10 @@ def run(a: Assembly, template: str, params: dict) -> tuple[Report, dict]:
         if a.mechanism:
             from . import mechanism
             res += mechanism.check(a)
+            if getattr(a.mechanism, "robust", None):
+                from . import robust
+                a.robust = a.mechanism.robust(a, res)
+                res += robust.results(a.robust)
     else:
         res += check_choking(certs)
         res.append(R("GATE", "toy", False, "C", "later checks skipped: a mesh is not a valid solid"))

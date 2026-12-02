@@ -33,9 +33,21 @@ Templates built: interlocking discs, ring stacker, object permanence box, shape 
 | Design studio | Built, not tried with a live model | `toys studio`: page plus an agent run through the local `claude` command; tested with a stand-in command |
 | Conversation records | Done | Stop hook writes `conversations/` (git-ignored); `toys record` |
 
-Not done: the critic has never been calibrated against your own picks (`critic/calibration.jsonl` starts when you pick);
-caps are held by a close fit, not a snap; open gear meshes are pinch points for over-3s; SF4 still reports square edges on
-the frame and feet.
+Picked on 2026-12-02: round 6 Bauhaus and Ladybirds (the critic's top two). Looks frozen; the robustness rounds changed
+only the mechanics:
+
+| Piece | State | Notes |
+|---|---|---|
+| Slip clutch | Software done | Middle wheel = ring with V-notches + two-arm printed spring + flanged pinion; everything after it sized for its highest slip torque |
+| Crank | Software done | Printed lying (layers along axle and arm); keyed gear with a round hub in a round bushing; arm under 5 mm in front of the caps |
+| Retention | Software done | Caps lock (hook behind a lip, spring finger); snap pins; middle foot pinned from the back; beam pins removable from the back to change the name |
+| Robustness bounds | Done | `robust.py`, `profiles/materials.toml`: ASTM 3-8 loads, clutch window, fits under 0.075 mm print error, retention in six directions; Lean `AtMost`/`AtLeast`/`KeepsGap`/`AllHeld`/`PlanBuilds`/`PrintedOnly` |
+| Engineering inspection | Done twice | Inspector agent on renders and cut-away sections (`toys.sections`); second pass: "sign off with fixes" |
+
+Open, for a decision or a print: the clutch window is narrow and rests on an estimated running torque (measure it on the
+first print); the toy tips over with about 7 N at the top unless tied back (longer feet would change the look); a cap can
+be twisted off when its gear is held (about 0.13-0.18 N m, under the 0.45 N m torsion test); open gear meshes are pinch
+points (the clutch limits the force); SF4 still reports square edges on the frame and feet. Nothing printed yet.
 Not built from the roadmap: knobbed cylinders, gear board, map puzzle.
 Checks not built: SF7 (cup seal), SF9 (strength), AS6, AS7, PR9; ASTM F963 clauses listed in every report.
 
