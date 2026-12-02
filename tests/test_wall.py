@@ -130,6 +130,11 @@ def test_nothing_that_turns_reaches_the_floor(wall):
 def test_every_theme_builds_sound_parts_in_owned_colours(theme):
     a = g.GearNameWall().build(g.Params(theme=theme))
     allowed = {spec.NAMES[c] for p in a.parts for c in [p.colour, *(c for c, _ in p.inlay)]}
+    th = g.THEMES[theme]()
+    assert th.gears[0] != th.gears[1], "neighbouring gears turn opposite ways: give them different colours"
+    assert th.wheel not in (th.apron, th.crank), "the middle wheel must show against the landscape and not merge with the crank"
+    from toys import dossier
+    assert max(dossier.facts(a)["grams_by_colour"].values()) <= 920, "keep every colour about 10% under a 1 kg spool"
     assert len(allowed) <= 4 and allowed <= {"white", "black", "orange", "blue", "green"}
     for p in a.parts:
         if p.id.startswith(("cap", "crest", "apron", "gear")):

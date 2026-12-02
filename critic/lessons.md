@@ -36,3 +36,8 @@ judging. Each lesson: the rule, then (source). User reactions outrank everything
 - An odd-one-out must differ in one feature that no other item shares. (i04, striped fish)
 - A face inside a busy ring disappears at 3 m: on a cap the face should fill about two thirds of a calm disc. (i04, tyres)
 - Keep the most-used colour under one spool, or tell the parent in advance. (i04)
+- Markings decide what a creature is more than its outline: orange with white bands is a clownfish, black and yellow a bee. (i05)
+- Neighbouring gears that turn opposite ways must differ in colour or pattern, or the counter-rotation disappears. Now machine-checked. (i05)
+- Keep each colour about 10% under a spool: estimates, purge and one failed plate eat the rest. Now machine-checked. (i05)
+- When a reach or size limit clips a drawing, check that the clipped part was not the one that identified it (rabbit ears). (i05)
+- A story carried by one small mark (a Z, a valve) needs a clear glyph of 8 mm or more. (i05)

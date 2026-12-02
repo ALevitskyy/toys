@@ -23,7 +23,7 @@ FONTS = {
     "balsamiq": ("balsamiq.ttf", None),
     "shantell": ("shantell.ttf", {"wght": 800, "BNCE": 0, "INFM": 0, "SPAC": 0}),
 }
-W, H = 58.4, 80.0                # printable area of a panel
+W, H = 57.4, 80.0                # printable area of a panel
 
 
 @functools.lru_cache(maxsize=None)
@@ -196,7 +196,7 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
     first, last = k == 0, k == n - 1
     body = wave(17, 7, -14, 5)
     if style == "serpent":                                  # humps rising from the waves
-        body = Point(0, -16).buffer(27).difference(Point(0, -16).buffer(13)).intersection(box(-40, -24, 40, 40))
+        body = Point(0, -16).buffer(25).intersection(box(-40, -24, 40, 40))
     if first:
         tail = unary_union([Point(-6, 1.5).buffer(18), Point(-21, -2).buffer(8.5), box(-6, -14, 2, 19)])
         body = body.intersection(box(0, -60, 60, 60)).union(tail) if style != "serpent" else body
@@ -212,13 +212,14 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
             curl = LineString([(-14 + 9 * math.cos(t), 18 + 9 * math.sin(t)) for t in np.linspace(-0.2, 4.6, 40)]).buffer(3.2)
             out.append(("accent", curl))
         if not last:
-            out += [("white", Point(0, -16).buffer(20.5).difference(Point(0, -16).buffer(18.5)).intersection(box(-40, -24, 40, 40)))]
+            spikes = unary_union([Polygon([(25 * math.cos(a - 0.11) , -16 + 25 * math.sin(a - 0.11)), (32 * math.cos(a), -16 + 32 * math.sin(a)),
+                                           (25 * math.cos(a + 0.11), -16 + 25 * math.sin(a + 0.11))]).buffer(0.8) for a in np.radians([50, 75, 100, 125])])
+            out.insert(0, ("black", spikes))
+            out += [("white", unary_union([Point(x, z).buffer(2.6) for x, z in ((-9, -4), (0, 1), (9, -4))]))]
         out.append(("ink", sea))
     else:
-        feet = [-19, -6.5, 6.5, 19] if not last else [-13, 0, 13]
-        feet = [x for x in feet if not (first and x < -22)]
-        out += [("black", rect(0, -37.8, 120, 2.8))]
-        out += [("black", unary_union([box(x - 2.7, -37, x + 2.7, -12), Point(x + 1.2, -34.5).buffer(4.4).intersection(box(-60, -37.5, 60, 0))])) for x in feet]
+        feet = [-12, 12] if not first else [-14, 8]
+        out += [("black", unary_union([box(x - 3.2, -33, x + 3.2, -12), Point(x + 1.4, -32.5).buffer(5.0)])) for x in feet]
         out += [("accent", body)]
         if not last:
             if style == "spots":
@@ -226,10 +227,9 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
                          5: [(-13, 11), (13, 11), (0, 3), (-13, -6), (13, -6)]}[k + 1]
                 out += [("black", Point(x, z).buffer(4.6)) for x, z in spots]
             elif style == "geo":
-                out += [("ink", [Point(0, 3).buffer(11), rect(0, 3, 20, 20), Polygon([(-13, -7), (13, -7), (0, 15)])][k % 3])]
+                out += [("ink", [Point(0, 3).buffer(11).intersection(box(-20, 3, 20, 20)), rect(0, 3, 20, 20), Polygon([(-13, -7), (13, -7), (0, 15)])][k % 3])]
             else:
-                edge = wave(17, 7, -14, 5)
-                out += [("ink", LineString([(x, -25), (x + 2.5, 3), (x, 30)]).buffer(3.6).intersection(edge)) for x in ((-13, 13) if not first else (-2, 13))]
+                out += [("ink", Point(5 if k % 2 else -5, 7).buffer(6.5))]
     if not last:
         return out
     c = 4 if style != "serpent" else 9

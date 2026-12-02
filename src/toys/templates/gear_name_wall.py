@@ -291,6 +291,7 @@ def panel_blank(c: float, shift: float = 0.0):
     """Front panel in the frame of a prism whose axis is the z axis."""
     h = math.sqrt(3) * IN                                  # neighbouring panels meet on the 30 degree bisector
     k = math.sqrt(3)
+    h -= 0.5                                               # a hair from the corner, so no neighbouring panel peeks out
     plate = Polygon([(-h + 2, -IN), (h - 2, -IN), (h - 1.5, -IN + 0.6), (h - k * PANEL - 0.35, -IN + PANEL),
                      (-h + k * PANEL + 0.35, -IN + PANEL), (-h + 1.5, -IN + 0.6)])
     q = -IN + PANEL
@@ -540,7 +541,7 @@ class GearNameWall:
         add(part("chassis_right", chassis(False, c, th.apron_top if th.apron_extra is None else (lambda x: -84.0)), "back_down", C[th.frame]), [(0, -120, 0)], "Press the right half down into the jigsaw seam.")
         x, z = COMP
         cp = compound().rotate((0, mesh_offsets()["comp"], 0)).translate((x, 0, z))
-        add(part("middle_wheel", cp, "back_down", C[th.apron]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
+        add(part("middle_wheel", cp, "back_down", C[th.wheel]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
         ck = crank().rotate((0, mesh_offsets()["crank"], 0)).translate((CRANK[0], 0, CRANK[1]))
         add(part("crank", ck, "back_down", C[th.crank], supports_ok=True), [(0, -90, 0)], "Slide the crank onto its peg.")
         for left in (True, False):
