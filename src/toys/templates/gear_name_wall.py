@@ -42,7 +42,7 @@ WEB0, WEB1 = -24.8, -14.8                   # front gears, front and back of the
 RING = -LOCK - 0.25                         # back of the locking ring
 CRANK = (0.0, -math.sqrt(54.7**2 - 12**2))    # crank axis (x, z)
 COMP = (-48.0, CRANK[1])                    # intermediate wheel
-BACK0, BACK1, BEAM_BACK = 37.5, 40.9, 45.0
+BACK0, BACK1, BEAM_BACK = 37.5, 40.1, 43.0
 FOOT0, FOOT1, FLOOR, XL, SEAM, ZTOP = -126.0, -86.0, -106.0, 230.0, 18.0, 138.4
 PIN, WALL = 8.0, 6.0
 BEAM_PINS, PIN_Z = (-144, -72, 72, 144), 133.0
@@ -309,20 +309,24 @@ def jigsaw(gap: float):
     return left.buffer(-gap / 2, join_style="mitre")
 
 
-def chassis(left: bool, c: float):
+def chassis(left: bool, c: float, hide=lambda x: -50.0):
     side = jigsaw(0.3) if left else box(-400, -300, 400, 300).difference(jigsaw(-0.3))
     ks = [k for k in range(N) if (gx(k) < SEAM) == left]
     sx = -1 if left else 1
     plate = box(-XL, FLOOR + 6, XL, ZTOP).intersection(side)
     for x in map(gx, range(N)):                            # the back is open: it shows the previous and next scene
         plate = plate.difference(box(x - 26, 50, x + 26, 116).buffer(-5).buffer(5))
-    for x in (gx(0), gx(1), gx(4), gx(5)):                 # hidden behind the landscape
-        plate = plate.difference(box(x - 24, -93, x + 24, -78).buffer(-4).buffer(4))
+    for x0 in np.arange(-XL + 14, XL - 30, 34.0):          # hidden behind the landscape
+        x1 = x0 + 26
+        top = min(hide(x) for x in np.linspace(x0 - 4, x1 + 4, 9)) - 18      # the plate is 50 mm behind the landscape: allow for parallax
+        if top - (FLOOR + 22) > 10 and not any(abs(x - (x0 + x1) / 2) < 25 for x in (COMP[0], CRANK[0], SEAM)):
+            plate = plate.difference(box(x0, FLOOR + 22, x1, top).buffer(-4).buffer(4))
     for x in (-206, 206):                                  # for a strap or screw that keeps it from being pulled over
         plate = plate.difference(disc(2.6, x, 92))
     out = ey(plate, BACK0, BACK1)
     wall = box(-XL, FLOOR + 6, -XL + WALL, ZTOP) if left else box(XL - WALL, FLOOR + 6, XL, ZTOP)
-    out = out + ey(wall, WEB0, BACK1)
+    out = out + ey(wall, WEB0 + 1.2, BACK1) + ey(wall.buffer(-1.2, join_style="mitre"), WEB0, BACK1) \
+        + ey(wall.buffer(-0.6, join_style="mitre"), WEB0 + 0.6, BACK1)
     out = out + ey(box(-XL, FLOOR + 6, XL, FLOOR + 14).intersection(side), -8.4, BACK1)            # bottom rib
     out = out + ey(box(-46, FLOOR + 6, 158, FLOOR + 20).intersection(side), 12.0, BACK1)             # rib for the middle pin
     ends = box(-XL, FLOOR + 6, -164, FLOOR + 20) if left else box(164, FLOOR + 6, XL, FLOOR + 20)       # for the end pins
@@ -388,7 +392,7 @@ def apron(left: bool, c: float, th: Theme):
     p = p.buffer(-1.6, quad_segs=6).buffer(1.6, quad_segs=6)
     p = p.intersection(box(-400, -400, APRON_SEAM - 0.15, 400) if left else box(APRON_SEAM + 0.15, -400, 400, 400))
     p = max(getattr(p, "geoms", [p]), key=lambda g: g.area)
-    return p, ey(p, -13.0, -8.8)
+    return p, ey(p, -12.0, -8.8) + ey(p.buffer(-1.0, quad_segs=6), -13.0, -8.8) + ey(p.buffer(-0.5, quad_segs=6), -12.6, -8.8)
 
 
 def beam(left: bool, c: float, crest: bool = False):
@@ -532,11 +536,11 @@ class GearNameWall:
         def add(pt: Part, removal, hint, held=None):
             parts.append(pt)
             steps.append(Step(pt.id, removal, hint, held))
-        add(part("chassis_left", chassis(True, c), "back_down", C[th.frame]), [], "Lay the left half on its back.")
-        add(part("chassis_right", chassis(False, c), "back_down", C[th.frame]), [(0, -120, 0)], "Press the right half down into the jigsaw seam.")
+        add(part("chassis_left", chassis(True, c, th.apron_top if th.apron_extra is None else (lambda x: -84.0)), "back_down", C[th.frame]), [], "Lay the left half on its back.")
+        add(part("chassis_right", chassis(False, c, th.apron_top if th.apron_extra is None else (lambda x: -84.0)), "back_down", C[th.frame]), [(0, -120, 0)], "Press the right half down into the jigsaw seam.")
         x, z = COMP
         cp = compound().rotate((0, mesh_offsets()["comp"], 0)).translate((x, 0, z))
-        add(part("middle_wheel", cp, "back_down", C[th.wheel]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
+        add(part("middle_wheel", cp, "back_down", C[th.apron]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
         ck = crank().rotate((0, mesh_offsets()["crank"], 0)).translate((CRANK[0], 0, CRANK[1]))
         add(part("crank", ck, "back_down", C[th.crank], supports_ok=True), [(0, -90, 0)], "Slide the crank onto its peg.")
         for left in (True, False):

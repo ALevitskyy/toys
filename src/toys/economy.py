@@ -24,14 +24,17 @@ from .models import Assembly, CheckResult, Part
 DENSITY = 1.26e-3              # g per mm3, between PLA and PETG
 CLASSES = {                    # wall loops, infill, why
     "strong": (4, 0.30, "gears, crank, pins: carry torque"),
-    "light": (3, 0.10, "everything else"),
+    "frame": (3, 0.12, "chassis, beams, feet: carry the toy"),
+    "light": (2, 0.10, "panels, prisms, landscape, crest: carry no load"),
 }
 LINE, SHELL_Z = 0.42, 0.9      # line width; mean thickness of top and bottom shells
 MIN_WALL = 4.0                 # a cavity must leave at least this much material around it
 
 
 def kind(p: Part) -> str:
-    return "strong" if re.match(r"(gear|crank|middle_wheel|pin|cap|keeper)", p.id) else "light"
+    if re.match(r"(gear|crank|middle_wheel|pin|cap|keeper)", p.id):
+        return "strong"
+    return "frame" if re.match(r"(chassis|beam|foot)", p.id) else "light"
 
 
 def estimate(p: Part) -> dict:

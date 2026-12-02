@@ -151,8 +151,8 @@ def pattern(k: int, s: float = 1.0):
         return unary_union([rect(0, (i - 2) * 2 * h, PW, h) for i in range(5)])
     if k == 1:
         field = rect(0, 0, PW, PH)
-        d = 18.0
-        return unary_union([LineString([(-80, -80 + i * d * 1.5), (80, 80 + i * d * 1.5)]).buffer(d * 0.53, cap_style="flat") for i in range(-5, 6)]).intersection(field)
+        d = 26.0                                              # stripes 9 mm wide, 9 mm apart, at 45 degrees
+        return unary_union([LineString([(-80, -80 + i * d), (80, 80 + i * d)]).buffer(4.6, cap_style="flat") for i in range(-6, 7)]).intersection(field)
     if k == 2:
         a, b = PW / 4, PH / 6
         return unary_union([rect((i - 1.5) * a, (j - 2.5) * b, a - 0.4, b - 0.4) for i in range(4) for j in range(6) if (i + j) % 2 == 0])
@@ -196,12 +196,10 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
     first, last = k == 0, k == n - 1
     body = wave(17, 7, -14, 5)
     if style == "serpent":                                  # humps rising from the waves
-        body = wave(6, 22, -40, 0)
+        body = Point(0, -16).buffer(27).difference(Point(0, -16).buffer(13)).intersection(box(-40, -24, 40, 40))
     if first:
-        tip = [(x, 1.5 + (8.5 if style != "serpent" else 2) * max(0.0, (x + 26) / 26) ** 0.8) for x in np.linspace(-26, 0, 20)]
-        low = [(x, 1.5 - 14 * max(0.0, (x + 26) / 26) ** 0.8) for x in np.linspace(0, -26, 20)]
-        taper = Polygon([*tip, (2, 24 if style != "serpent" else 28), (2, -19), *low]).buffer(-1).buffer(3)
-        body = body.intersection(box(0, -60, 60, 60)).union(taper) if style != "serpent" else body
+        tail = unary_union([Point(-6, 1.5).buffer(18), Point(-21, -2).buffer(8.5), box(-6, -14, 2, 19)])
+        body = body.intersection(box(0, -60, 60, 60)).union(tail) if style != "serpent" else body
     if last:
         body = body.intersection(box(-60, -60, 0, 60)).union(Point(0, 4).buffer(27.5))
     out = []
@@ -211,13 +209,14 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
             body = unary_union([Point(0, 8).buffer(25), box(-15, -50, 15, 8)])
         out += [("accent", body)]
         if first:
-            out.append(("accent", Polygon([(-8, 18), (-27, 33), (-22, 14), (-29, 2), (-10, 6)]).buffer(-1.5).buffer(3)))
+            curl = LineString([(-14 + 9 * math.cos(t), 18 + 9 * math.sin(t)) for t in np.linspace(-0.2, 4.6, 40)]).buffer(3.2)
+            out.append(("accent", curl))
         if not last:
-            out += [("white", Point(x, z).buffer(q)) for x, z, q in ((-9, 12, 3.4), (2, 18, 4.2), (12, 9, 3.0))]
+            out += [("white", Point(0, -16).buffer(20.5).difference(Point(0, -16).buffer(18.5)).intersection(box(-40, -24, 40, 40)))]
         out.append(("ink", sea))
     else:
         feet = [-19, -6.5, 6.5, 19] if not last else [-13, 0, 13]
-        feet = [x for x in feet if not (first and x < -10)]
+        feet = [x for x in feet if not (first and x < -22)]
         out += [("black", rect(0, -37.8, 120, 2.8))]
         out += [("black", unary_union([box(x - 2.7, -37, x + 2.7, -12), Point(x + 1.2, -34.5).buffer(4.4).intersection(box(-60, -37.5, 60, 0))])) for x in feet]
         out += [("accent", body)]
@@ -230,7 +229,7 @@ def caterpillar(k: int, n: int, style: str = "feet") -> list:
                 out += [("ink", [Point(0, 3).buffer(11), rect(0, 3, 20, 20), Polygon([(-13, -7), (13, -7), (0, 15)])][k % 3])]
             else:
                 edge = wave(17, 7, -14, 5)
-                out += [("ink", LineString([(x, -25), (x + 2.5, 3), (x, 30)]).buffer(3.6).intersection(edge)) for x in ((-13, 13) if not first else (13,))]
+                out += [("ink", LineString([(x, -25), (x + 2.5, 3), (x, 30)]).buffer(3.6).intersection(edge)) for x in ((-13, 13) if not first else (-2, 13))]
     if not last:
         return out
     c = 4 if style != "serpent" else 9

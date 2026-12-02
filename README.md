@@ -37,6 +37,34 @@ may also contain spaces, hyphens and apostrophes, and shrink to fit; if they wou
 
 **LLM.** `.mcp.json` registers the MCP server, so Claude Code opened in this folder can use it: ask for a toy in plain words.
 
+## Gear name wall
+
+`gear-name-wall` is a 49 cm machine: one crank turn per letter, three scenes on turning prisms (patterns, the name, a
+caterpillar), ten visual themes (`--set theme=night`). Beyond the usual checks it gets:
+
+| Check | What | Level |
+|---|---|---|
+| ME1 | drive and lock, gear teeth: never touching over a whole turn, with steps small enough that nothing in between can touch | C |
+| ME2 | all parts at 144 positions of the machine | S |
+| ME3 | every letter is either driven or blocked at every gear angle | S |
+| ME5, SP1 | stands on a 15 degree slope whatever the infill of each part | C, P |
+| ME8, SP5 | nothing that turns comes nearer the floor than 5 mm (knob 22 mm, for knuckles), at any angle | C, P |
+| SP2-SP4 | gear ratio, letters strictly in order, every round ends with one whole scene | P |
+| SP6-SP7 | at most 4 colours per print, all owned; filament per colour within the spools in `profiles/workshop.toml` | P |
+| EC1-EC5 | grams, whether a cavity would save anything, purge waste, spools, print time (multi-colour slicing) | S |
+
+## Designing with critique
+
+- `toys gallery list | best | show | compare | pick | build | page` browses saved versions in `gallery/` (git-ignored).
+  In Claude Code: `/gallery`. Picks are logged in `critic/calibration.jsonl` to calibrate the critic against your taste.
+- `/critique` runs the loop: save a version with pictures, a video and full checks; the `toy-critic` agent
+  (`.claude/agents/toy-critic.md`, rubric and lessons in `critic/`) rates it; improve; repeat. The critic's lessons grow
+  with every design, and lessons that a machine can check become checks.
+- `toys studio <name>` opens a local design page where an agent (the `claude` command, using your plan) asks questions,
+  shows rendered options and reacts to answers. `--agent none` lets a Claude Code session drive it instead.
+- Conversations are recorded for later study of how preferences are elicited: `conversations/` (git-ignored), written by a
+  Stop hook in `.claude/settings.local.json`; `toys record` lists them.
+
 ## Reading a report
 
 | Level | Meaning |
