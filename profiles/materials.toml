@@ -32,3 +32,5 @@ pull = 67.0                         # N, tension test, in any direction, on anyt
 press = 133.0                       # N, compression test, through a 28.6 mm disc
 lean = 133.0                        # N, pressing down on the knob (the compression load, applied there)
 twist = 450.0                       # N mm, torsion test
+tip_forward = 10.0                  # N at the top edge, pulling it toward the child, that must not tip it
+tip_other = 7.0                     # N at the top edge, backward or sideways

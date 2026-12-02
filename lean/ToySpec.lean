@@ -64,6 +64,16 @@ theorem balanced_sound {edges : List Edge} {bodies : List Body} (h : balanced ed
   have hr : (0 : ℝ) < (((bodies.map (worst e)).sum : Int) : ℝ) := by exact_mod_cast hpos
   exact lt_of_lt_of_le hr (sum_worst_le e ms bodies hm)
 
+/-- SPEC: pulled outward across each edge of the footprint by a force at the top (written as a body of negative mass
+whose lever is the height of the top), the toy still rights itself, whatever each part weighs within its range. -/
+def Stays (bodies : List Body) (pulls : List (Edge × Body)) : Prop := ∀ q ∈ pulls, Rights q.1 (bodies ++ [q.2])
+
+def stays (bodies : List Body) (pulls : List (Edge × Body)) : Bool := pulls.all fun q => balanced [q.1] (bodies ++ [q.2])
+
+theorem stays_sound {bodies : List Body} {pulls : List (Edge × Body)} (h : stays bodies pulls = true) : Stays bodies pulls := by
+  intro q hq
+  exact balanced_sound (List.all_eq_true.mp h q hq) q.1 (by simp)
+
 /-! ## Order of the letters.
 
 `places` prisms, `faces` pictures each. In turn `n` (counting from 0) the prism at place `n % places` moves on by one face. -/

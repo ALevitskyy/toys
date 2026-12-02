@@ -1,6 +1,7 @@
 import MotionCheck
 import Mathlib.Basic.Real.Basic
 import Mathlib.Tactic
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 namespace ToyMotion
 
@@ -137,3 +138,146 @@ theorem chk_sound (c : S) : ∀ (A B : List Tri) (o e : V), chk c A B o e = true
 end ToyMotion
 
 #print axioms ToyMotion.chk_sound
+
+
+/-! ## Turns -/
+
+namespace ToyMotion
+
+/-- SPEC: `p` turned by the angle φ (radians) about the line parallel to y through (cx, ·, cz). -/
+noncomputable def turnP (cx cz φ : ℝ) (p : P) : P :=
+  ⟨cx + Real.cos φ * (p.x - cx) + Real.sin φ * (p.z - cz), p.y, cz - Real.sin φ * (p.x - cx) + Real.cos φ * (p.z - cz)⟩
+
+/-- SPEC: while `A` turns about that line by any angle from 0 to tn/td radians, no point of `A` touches a point of `B`. -/
+def ClearTurn (A B : List Tri) (cx cz tn td : Int) : Prop :=
+  ∀ φ : ℝ, 0 ≤ φ → φ ≤ (tn : ℝ) / td → ∀ t ∈ A, ∀ t' ∈ B, ∀ p q : P, InTri t p → InTri t' q →
+    ¬ ((turnP cx cz φ p).x = q.x ∧ (turnP cx cz φ p).y = q.y ∧ (turnP cx cz φ p).z = q.z)
+
+/-- n · (d · turnP v), written with a = d cos and b = d sin. -/
+def gT (n : V) (r : Turn) (v : V) (a b : ℝ) : ℝ :=
+  n.x * (r.d * r.cx + a * (v.x - r.cx) + b * (v.z - r.cz)) + n.y * (r.d * v.y) +
+    n.z * (r.d * r.cz + a * (v.z - r.cz) - b * (v.x - r.cx))
+
+lemma cast_corner (n : V) (r : Turn) (a b : Int) (v : V) : ((dot n (corner r a b v) : Int) : ℝ) = gT n r v a b := by
+  unfold dot corner gT; push_cast; ring
+
+lemma box_of_ok {r : Turn} (h : turnOk r = true) {φ : ℝ} (h0 : 0 ≤ φ) (h1 : φ ≤ (r.tn : ℝ) / r.td) :
+    (r.cn : ℝ) ≤ r.d * Real.cos φ ∧ Real.cos φ ≤ 1 ∧ 0 ≤ Real.sin φ ∧ r.d * Real.sin φ ≤ r.sn ∧ (0 : ℝ) < r.d := by
+  simp only [turnOk, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨htd, htn⟩, hle⟩, hd⟩, _⟩, hc⟩, hs⟩ := h
+  have td : (0 : ℝ) < r.td := by exact_mod_cast htd
+  have tn : (0 : ℝ) ≤ r.tn := by exact_mod_cast htn
+  have le1 : (r.tn : ℝ) ≤ r.td := by exact_mod_cast hle
+  have d : (0 : ℝ) < r.d := by exact_mod_cast hd
+  have hc' : 2 * (r.td : ℝ) * r.td * r.cn ≤ r.d * (2 * r.td * r.td - r.tn * r.tn) := by exact_mod_cast hc
+  have hs' : (r.tn : ℝ) * r.d ≤ r.sn * r.td := by exact_mod_cast hs
+  have hφ : φ * r.td ≤ r.tn := by rwa [le_div_iff₀ td] at h1
+  have φ1 : φ ≤ 1 := by nlinarith
+  refine ⟨?_, Real.cos_le_one φ, Real.sin_nonneg_of_nonneg_of_le_pi h0 (by linarith [Real.two_le_pi]), ?_, d⟩
+  · have cb := Real.one_sub_sq_div_two_le_cos (x := φ)
+    have sq : φ ^ 2 * (r.td : ℝ) ^ 2 ≤ (r.tn : ℝ) ^ 2 := by
+      have h2 : 0 ≤ φ * r.td := mul_nonneg h0 td.le
+      nlinarith
+    have t2 : (0 : ℝ) < 2 * r.td * r.td := by positivity
+    have key : (r.cn : ℝ) ≤ r.d * (1 - φ ^ 2 / 2) := by
+      have : 2 * (r.td : ℝ) * r.td * r.cn ≤ 2 * r.td * r.td * (r.d * (1 - φ ^ 2 / 2)) := by nlinarith
+      exact le_of_mul_le_mul_left this t2
+    nlinarith
+  · have sb := Real.sin_le h0
+    have e1 : r.d * Real.sin φ ≤ r.d * φ := mul_le_mul_of_nonneg_left sb d.le
+    have e2 : (r.d : ℝ) * φ * r.td ≤ r.sn * r.td := by nlinarith
+    have e3 : (r.d : ℝ) * φ ≤ r.sn := le_of_mul_le_mul_right e2 td
+    linarith
+
+/-- An affine function of (a, b) below c at the four corners of a box is below c inside it. -/
+lemma box_lt {K X Y c lo hi top a b : ℝ} (ha0 : lo ≤ a) (ha1 : a ≤ hi) (hb0 : 0 ≤ b) (hb1 : b ≤ top)
+    (h1 : K + lo * X < c) (h2 : K + hi * X < c) (h3 : K + lo * X + top * Y < c) (h4 : K + hi * X + top * Y < c) :
+    K + a * X + b * Y < c := by
+  rcases le_total 0 X with hx | hx <;> rcases le_total 0 Y with hy | hy
+  · nlinarith [mul_le_mul_of_nonneg_right ha1 hx, mul_le_mul_of_nonneg_right hb1 hy]
+  · nlinarith [mul_le_mul_of_nonneg_right ha1 hx, mul_nonneg hb0 (neg_nonneg.mpr hy)]
+  · nlinarith [mul_le_mul_of_nonpos_right ha0 hx, mul_le_mul_of_nonneg_right hb1 hy]
+  · nlinarith [mul_le_mul_of_nonpos_right ha0 hx, mul_nonneg hb0 (neg_nonneg.mpr hy)]
+
+lemma vertex_lt {r : Turn} {n : V} {c : Int} {v : V} (hv : belowT r n c v = true) {a b : ℝ}
+    (ha0 : (r.cn : ℝ) ≤ a) (ha1 : a ≤ r.d) (hb0 : 0 ≤ b) (hb1 : b ≤ r.sn) : gT n r v a b < c := by
+  simp only [belowT, Bool.and_eq_true, decide_eq_true_eq] at hv
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hv
+  have c1 : gT n r v r.cn 0 < c := by
+    have e := cast_corner n r r.cn 0 v; simp only [Int.cast_zero] at e; rw [← e]; exact_mod_cast h1
+  have c2 : gT n r v r.d 0 < c := by
+    have e := cast_corner n r r.d 0 v; simp only [Int.cast_zero] at e; rw [← e]; exact_mod_cast h2
+  have c3 : gT n r v r.cn r.sn < c := by rw [← cast_corner]; exact_mod_cast h3
+  have c4 : gT n r v r.d r.sn < c := by rw [← cast_corner]; exact_mod_cast h4
+  unfold gT at c1 c2 c3 c4 ⊢
+  have := box_lt (K := n.x * (r.d * r.cx) + n.y * (r.d * v.y) + n.z * (r.d * r.cz))
+    (X := n.x * (v.x - r.cx) + n.z * (v.z - r.cz)) (Y := n.x * (v.z - r.cz) - n.z * (v.x - r.cx))
+    (c := c) ha0 ha1 hb0 hb1 (by linarith) (by linarith) (by linarith) (by linarith)
+  linarith
+
+theorem chkT_sound (r : Turn) (hr : turnOk r = true) (s : S) :
+    ∀ (A B : List Tri), chkT r s A B = true → ClearTurn A B r.cx r.cz r.tn r.td := by
+  induction s with
+  | sep n k =>
+    intro A B h φ h0 h1 t ht t' ht' p q hp hq heq
+    simp only [chkT, Bool.and_eq_true, List.all_eq_true] at h
+    obtain ⟨hcos, hc1, hsin0, hsin, hd⟩ := box_of_ok hr h0 h1
+    have hA := h.1 t ht
+    have hB := h.2 t' ht'
+    simp only [aboveT, Bool.and_eq_true, decide_eq_true_eq] at hB
+    obtain ⟨⟨ba, bb⟩, bc⟩ := hB
+    have hcd : (r.d : ℝ) * Real.cos φ ≤ r.d := by nlinarith
+    have hsd : 0 ≤ (r.d : ℝ) * Real.sin φ := mul_nonneg hd.le hsin0
+    have va := vertex_lt hA.1.1 hcos hcd hsd hsin
+    have vb := vertex_lt hA.1.2 hcos hcd hsd hsin
+    have vc := vertex_lt hA.2 hcos hcd hsd hsin
+    obtain ⟨u, v, w, hu, hv, hw, hsum, px, py, pz⟩ := hp
+    obtain ⟨u', v', w', hu', hv', hw', hsum', qx, qy, qz⟩ := hq
+    have L := comb_lt hu hv hw hsum va vb vc
+    have lo : ∀ {x : V}, k ≤ r.d * dot n x → (k : ℝ) ≤ r.d * rdot n x := by
+      intro x hh; rw [← cast_dot]; exact_mod_cast hh
+    have U := comb_ge hu' hv' hw' hsum' (lo ba) (lo bb) (lo bc)
+    obtain ⟨ex, ey, ez⟩ := heq
+    simp only [turnP] at ex ey ez
+    rw [px, pz, qx] at ex
+    rw [py, qy] at ey
+    rw [px, pz, qz] at ez
+    unfold gT at L
+    unfold rdot at U
+    have key : u * (n.x * (r.d * r.cx + r.d * Real.cos φ * (t.a.x - r.cx) + r.d * Real.sin φ * (t.a.z - r.cz)) + n.y * (r.d * t.a.y) +
+          n.z * (r.d * r.cz + r.d * Real.cos φ * (t.a.z - r.cz) - r.d * Real.sin φ * (t.a.x - r.cx))) +
+        v * (n.x * (r.d * r.cx + r.d * Real.cos φ * (t.b.x - r.cx) + r.d * Real.sin φ * (t.b.z - r.cz)) + n.y * (r.d * t.b.y) +
+          n.z * (r.d * r.cz + r.d * Real.cos φ * (t.b.z - r.cz) - r.d * Real.sin φ * (t.b.x - r.cx))) +
+        w * (n.x * (r.d * r.cx + r.d * Real.cos φ * (t.c.x - r.cx) + r.d * Real.sin φ * (t.c.z - r.cz)) + n.y * (r.d * t.c.y) +
+          n.z * (r.d * r.cz + r.d * Real.cos φ * (t.c.z - r.cz) - r.d * Real.sin φ * (t.c.x - r.cx))) =
+        u' * (r.d * (n.x * t'.a.x + n.y * t'.a.y + n.z * t'.a.z)) + v' * (r.d * (n.x * t'.b.x + n.y * t'.b.y + n.z * t'.b.z)) +
+        w' * (r.d * (n.x * t'.c.x + n.y * t'.c.y + n.z * t'.c.z)) := by
+      linear_combination (r.d * n.x : ℝ) * ex + (r.d * n.y : ℝ) * ey + (r.d * n.z : ℝ) * ez +
+        (r.d * (n.x * r.cx + n.z * r.cz) * (1 - Real.cos φ) + r.d * Real.sin φ * (n.z * r.cx - n.x * r.cz) : ℝ) * hsum
+    linarith
+  | splitA k l q ihl ihr =>
+    intro A B h φ h0 h1 t ht t' ht'
+    simp only [chkT, Bool.and_eq_true] at h
+    rw [← List.take_append_drop k A, List.mem_append] at ht
+    rcases ht with ht | ht
+    · exact ihl _ _ h.1 φ h0 h1 t ht t' ht'
+    · exact ihr _ _ h.2 φ h0 h1 t ht t' ht'
+  | splitB k l q ihl ihr =>
+    intro A B h φ h0 h1 t ht t' ht'
+    simp only [chkT, Bool.and_eq_true] at h
+    rw [← List.take_append_drop k B, List.mem_append] at ht'
+    rcases ht' with ht' | ht'
+    · exact ihl _ _ h.1 φ h0 h1 t ht t' ht'
+    · exact ihr _ _ h.2 φ h0 h1 t ht t' ht'
+  | splitT m l q _ _ =>
+    intro A B h
+    simp [chkT] at h
+
+theorem chkTurn_sound (r : Turn) (s : S) (A B : List Tri) (h : chkTurn r s A B = true) :
+    ClearTurn A B r.cx r.cz r.tn r.td := by
+  simp only [chkTurn, Bool.and_eq_true] at h
+  exact chkT_sound r h.1 s A B h.2
+
+end ToyMotion
+
+#print axioms ToyMotion.chkTurn_sound

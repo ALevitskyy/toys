@@ -179,3 +179,139 @@ def chk(m: Motion) -> bool:
         x = rec(a, b, o, mid)
         return rec(a, b, mid, e) and x
     return rec(m.a, m.b, m.o, m.e)
+
+
+# ---- turns about a line parallel to y (lean/MotionCheck.lean `chkTurn`) --------------------------------------------
+@dataclass
+class Turning:
+    a: np.ndarray            # moving triangles, ordered, micrometres
+    b: np.ndarray            # fixed triangles, ordered
+    turn: tuple              # (cx, cz, tn, td, cn, sn, d)
+    tokens: list[str]
+    leaves: int
+
+    def text(self) -> str:
+        num = lambda x: " ".join(map(str, np.asarray(x).reshape(-1).tolist()))  # noqa: E731
+        return "\n".join(["turn " + " ".join(map(str, self.turn)), str(len(self.a)), num(self.a), str(len(self.b)), num(self.b),
+                          " ".join(self.tokens)]) + "\n"
+
+
+def turn_params(cx_um: int, cz_um: int, degrees: float, d: int = 100_000, td: int = 1_000_000):
+    """Bounds for a turn of up to `degrees` (rounded up): cos >= cn/d, sin <= sn/d, exactly as the checker demands."""
+    import math
+    tn = math.ceil(math.radians(degrees) * td)
+    cn = (d * (2 * td * td - tn * tn)) // (2 * td * td)
+    sn = -(-tn * d // td)
+    return (cx_um, cz_um, tn, td, cn, sn, d)
+
+
+def corners(t: np.ndarray, r) -> np.ndarray:
+    """Corner images (scaled by d) of every vertex of triangles t: shape (n, 12, 3), exact integers."""
+    cx, cz, _, _, cn, sn, d = r
+    v = t.reshape(-1, 3).astype(object)
+    out = []
+    for a, b in ((cn, 0), (d, 0), (cn, sn), (d, sn)):
+        out.append(np.stack([d * cx + a * (v[:, 0] - cx) + b * (v[:, 2] - cz), d * v[:, 1], d * cz + a * (v[:, 2] - cz) - b * (v[:, 0] - cx)], 1))
+    return np.stack(out, 1).reshape(len(t), 12, 3) if len(t) else np.zeros((0, 12, 3), object)
+
+
+def search_turn(a: np.ndarray, b: np.ndarray, r, max_nodes: int = 400_000) -> Turning | None:
+    """Certificate that `a`, turning by up to the angle in `r`, never touches `b`: planes with every corner image of a
+    group of moving triangles below, and the (scaled) fixed triangles on or above. Splits groups until planes are found."""
+    a, b = order(a), order(b)
+    d = r[6]
+    ca = corners(a, r)
+    fb = b.astype(object) * d
+    tokens: list[str] = []
+    nodes = leaves = 0
+
+    def plane(pa, pb, dirn):
+        n = [int(x) for x in np.round(dirn * 65536)]
+        top = max(n[0] * p[0] + n[1] * p[1] + n[2] * p[2] for p in pa)
+        bot = min(n[0] * p[0] + n[1] * p[1] + n[2] * p[2] for p in pb)
+        return (n, bot) if top < bot else None
+
+    def separate(pa, pb):
+        fa, fbb = pa.astype(float), pb.astype(float)
+        lo, hi, blo, bhi = fa.min(0), fa.max(0), fbb.min(0), fbb.max(0)
+        gaps = np.array([blo - hi, lo - bhi])
+        side, ax = np.unravel_index(int(gaps.argmax()), gaps.shape)
+        if gaps[side, ax] > 0:
+            dv = np.zeros(3)
+            dv[ax] = 1.0 if side == 0 else -1.0
+            got = plane(pa, pb, dv)
+            if got:
+                return got
+        w = fbb.mean(0) - fa.mean(0)
+        for _ in range(60):
+            nrm = np.linalg.norm(w)
+            if nrm < 1e-6:
+                return None
+            dv = w / nrm
+            qa, qb = fa @ dv, fbb @ dv
+            ia, ib = int(qa.argmax()), int(qb.argmin())
+            if qa[ia] < qb[ib]:
+                got = plane(pa, pb, dv)
+                if got:
+                    return got
+            s_ = fbb[ib] - fa[ia]
+            diff = w - s_
+            den = diff @ diff
+            if den < 1e-9:
+                return None
+            t = np.clip((w @ diff) / den, 0, 1)
+            if t < 1e-12:
+                return None
+            w = w - t * diff
+        return None
+
+    def rec(al, ah, bl, bh):
+        nonlocal nodes, leaves
+        nodes += 1
+        if nodes > max_nodes:
+            return False
+        pa, pb = ca[al:ah].reshape(-1, 3), fb[bl:bh].reshape(-1, 3)
+        got = separate(pa, pb)
+        if got:
+            n, c = got
+            tokens.append(f"s {n[0]} {n[1]} {n[2]} {c}")
+            leaves += 1
+            return True
+        da, db = np.ptp(pa.astype(float), axis=0).max(), np.ptp(pb.astype(float), axis=0).max()
+        if ah - al > 1 and (da >= db or bh - bl == 1):
+            mid = (al + ah) // 2
+            tokens.append(f"a {mid - al}")
+            return rec(al, mid, bl, bh) and rec(mid, ah, bl, bh)
+        if bh - bl > 1:
+            mid = (bl + bh) // 2
+            tokens.append(f"b {mid - bl}")
+            return rec(al, ah, bl, mid) and rec(al, ah, mid, bh)
+        got = sat(pa, pb)
+        if got:
+            n, c = got
+            tokens.append(f"s {n[0]} {n[1]} {n[2]} {c}")
+            leaves += 1
+            return True
+        return False
+
+    def sat(pa, pb):
+        """One moving triangle (its 12 corner images) against one fixed triangle: try the normals of every pair of edges."""
+        P, Q = pa.astype(float), pb.astype(float)
+        tri = [P[k * 3:(k + 1) * 3] for k in range(4)] + [Q]
+        edges = [t[(m + 1) % 3] - t[m] for t in tri for m in range(3)] + [P[x] - P[y] for x in range(12) for y in range(x)]
+        best = None
+        for i, e1 in enumerate(edges):
+            for e2 in edges[i + 1:]:
+                nn = np.cross(e1, e2)
+                ln = np.linalg.norm(nn)
+                if ln < 1e-9:
+                    continue
+                for dv in (nn / ln, -nn / ln):
+                    gap = (Q @ dv).min() - (P @ dv).max()
+                    if best is None or gap > best[0]:
+                        best = (gap, dv)
+        return plane(pa, pb, best[1]) if best and best[0] > 0 else None
+
+    if not rec(0, len(a), 0, len(b)):
+        return None
+    return Turning(a, b, r, tokens, leaves)

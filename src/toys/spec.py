@@ -106,6 +106,42 @@ def balance_data(a: Assembly, tilt: float = TILT):
     return edges, bodies
 
 
+def pull_data(a: Assembly):
+    """For the tipping spec: bodies with mass ranges from the shell-model estimate (the slicer agrees within 0.75 to 1.35),
+    and for every edge of the footprint a pull at the top edge, outward across that edge, as a body of negative mass whose
+    lever is the height of the top. Returns (edge, pull body) pairs, the bodies, and per direction (way, needed N, worst N)."""
+    from scipy.spatial import ConvexHull
+    import tomllib as _t
+    loads = _t.loads((ROOT / "profiles" / "materials.toml").read_text(encoding="utf8"))["loads"]
+    bodies = []
+    for p in a.parts:
+        g = economy.estimate(p)["grams"]
+        c = p.placed.center_mass
+        bodies.append((int(math.floor(g / 1.35 * 1000)), int(math.ceil(g / 0.75 * 1000)), *map(int, np.round(c * 1000))))
+    z0 = min(p.placed.bounds[0, 2] for p in a.parts)
+    top = max(p.placed.bounds[1, 2] for p in a.parts) - z0
+    pts = np.vstack([p.placed.vertices[p.placed.vertices[:, 2] < z0 + 0.05][:, :2] for p in a.parts])
+    hull = ConvexHull(pts)
+    pairs, worst = [], {}
+    for nx, ny, off in hull.equations:
+        way = "forward" if ny < -0.7 else "backward" if ny > 0.7 else "sideways"
+        need = loads["tip_forward"] if way == "forward" else loads["tip_other"]
+        a_, b_ = int(round(nx * 1e6)), int(round(ny * 1e6))
+        c = int(math.floor(-off * 1e9)) - 400_000
+        e = (a_, b_, 0, c)
+        # a point on the edge, moved inward by the height of the top: margin = height (in the edge's units)
+        k = int(np.argmin(np.abs(pts @ np.array([nx, ny]) + off)))
+        px, py = pts[k] - np.array([nx, ny]) * top
+        mg = int(math.ceil(need / 9.81e-3 * 1000))
+        pull = (-mg, -mg, int(round(px * 1000)), int(round(py * 1000)), 0)
+        moment = sum(lo * (c - (a_ * x + b_ * y)) for lo, hi, x, y, z in bodies) / 1e9 / 1000 * 9.81e-3  # N mm, lightest masses
+        got = moment / top
+        prev = worst.get(way)
+        worst[way] = (need, got if prev is None else min(prev[1], got))
+        pairs.append((e, pull))
+    return pairs, bodies, [(w, n, g) for w, (n, g) in worst.items()]
+
+
 def _bodies(bodies):
     i = lambda x: f"({x})" if x < 0 else str(x)
     return "[" + ", ".join("⟨" + ", ".join(i(x) for x in b) + "⟩" for b in bodies) + "]"
@@ -119,6 +155,12 @@ def lean_source(a: Assembly, plan: dict | None, owned: dict[str, float]) -> tupl
           "theorem toy_balanced : Balanced edges bodies := balanced_sound (by decide +kernel)", "#print axioms toy_balanced", ""]
     claims["toy_balanced"] = (f"stands on every slope up to {TILT:.0f} degrees, whatever the infill of each part "
                               f"({INFILL_RANGE[0]:.0%} to {INFILL_RANGE[1]:.0%} of solid, independently)")
+    pairs, pbodies, ways = pull_data(a)
+    rows = ", ".join("(" + _bodies([e])[1:-1] + ", " + _bodies([pb])[1:-1] + ")" for e, pb in pairs)
+    s += [f"def pbodies : List Body := {_bodies(pbodies)}", f"def pulls : List (Edge × Body) := [{rows}]",
+          "theorem toy_stays : Stays pbodies pulls := stays_sound (by decide +kernel)", "#print axioms toy_stays", ""]
+    claims["toy_stays"] = ("does not tip when pulled at the top edge with " + ", ".join(f"{n:g} N {w}" for w, n, _ in ways)
+                           + ", whatever each part weighs within 0.75 to 1.35 of its estimate")
     if m is not None and getattr(m, "gears", None):
         drivers, driven = m.gears
         n = m.steps

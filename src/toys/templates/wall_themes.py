@@ -471,7 +471,7 @@ def _friends():
 # Spool budget: each colour stays about 10% under a 1 kg spool (checked in the tests). The prisms hardly show between the
 # letter panels, so they and the feet take whichever colour has room.
 WHEEL = {'meadow': 'black', 'ocean': 'black', 'sunshine': 'black', 'snail': 'black', 'town': 'blue', 'friends': 'black', 'contrast': 'white'}
-BUDGET = {"meadow": dict(prism="orange"), "ladybird": dict(prism="orange"), "ocean": dict(feet="blue", prism="orange"), "bauhaus": dict(prism="blue"),
+BUDGET = {"meadow": dict(prism="orange"), "ladybird": dict(prism="orange"), "ocean": dict(feet="black", prism="orange"), "bauhaus": dict(prism="blue"),
           "contrast": dict(prism="orange"), "sunshine": dict(prism="orange", feet="blue"), "snail": dict(prism="orange"),
           "town": dict(prism="blue", feet="black"), "friends": dict(prism="orange")}
 

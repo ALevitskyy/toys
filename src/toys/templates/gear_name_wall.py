@@ -49,6 +49,9 @@ COMP = (-48.0, CRANK[1])                    # intermediate wheel
 BACK0, BACK1, BEAM_BACK = 37.5, 40.1, 43.0
 FOOT0, FOOT1, FLOOR, XL, SEAM, ZTOP = -126.0, -86.0, -106.0, 230.0, 18.0, 138.4
 PIN, WALL = 8.0, 6.0
+FOOT_FRONT, FOOT_BACK = 240.0, 160.0        # how far the end feet reach in front of and behind the face: a pull at the top tips it hard
+FOOT_Y0 = -90.0                             # front of an end foot (it is 250 mm long, the most the bed takes); a ski reaches further
+SKI_PIN_Y, SKI_PIN_Z = -70.0, 4.5           # the pin that locks a ski into its foot: y, and height above the floor
 BEAM_PINS, PIN_Z = (-144, -72, 72, 144), 131.5
 PIN_B = 6.0                                 # beam pins and middle-foot pins: thinner, so the frame keeps 3.7 mm above each hole
 MID_PINS = (4.0,)                           # the middle foot is pinned from the back, into the left half of the frame
@@ -268,7 +271,7 @@ def _gear_blank(even: bool, grow: float):
 
 def gear(even: bool, grow: float, turn: float = 0.0, angles=(90, 210, 320), bent: float = 0.0):
     """As mounted: turned to its place in the sequence, with the holes for its cap drilled in world orientation.
-    `bent`: the spring finger pushed aside, as while the cap goes on."""
+    `bent`: the latch swung aside, as while the cap goes on."""
     g = _gear_blank(even, grow).rotate((0, turn, 0))
     cut, finger = post_holes(tuple(angles), bent)
     return (g - cut + finger).simplify(0.02)
@@ -462,12 +465,31 @@ def _pockets(b, s_in, c):
 def foot_end(left: bool, c: float):
     s = -1 if left else 1
     x0, x1 = sorted((s * 236.0, s * 170.0))
-    b = _foot_body(x0, x1, -104, 114, -32, 50)
+    b = _foot_body(x0, x1, FOOT_Y0, FOOT_BACK, -32, 50)
+    xc = (x0 + x1) / 2
+    for t in (xc - 16, xc + 16):                        # two channels, open to the floor, for the ski's tongues
+        b = b - cube(t - 4.7, t + 4.7, FOOT_Y0 - 1, -49.7, FOOT0 - 1, FOOT0 + 9.4)
+    q = PIN_B / 2 + 0.2
+    b = b - ex(box(SKI_PIN_Y - q, FOOT0 + SKI_PIN_Z - q, SKI_PIN_Y + q, FOOT0 + SKI_PIN_Z + q), x0 - 1, x1 + 1)
     lo, hi = sorted((s * (XL + c), s * (XL - WALL - c)))
     inner = sorted((s * (XL + c), s * 160))
     b = _pockets(b, inner, c) - cube(lo, hi, WEB0 - c, BACK1 + c, CH0 - 0.2, 0)
     h = PIN / 2 + 0.2
     return b - ex(box(22 - h, -93 - h, 22 + h, -93 + h), x0 - 1, x1 + 1)
+
+
+def ski(left: bool):
+    """A flat ski in front of an end foot, so that a pull at the top does not tip the toy forward. Two tongues slide into the
+    foot's channels; a pin across the foot locks them."""
+    s = -1 if left else 1
+    x0, x1 = sorted((s * 236.0, s * 170.0))
+    plate = box(x0, -FOOT_FRONT, x1, FOOT_Y0 - 0.3).buffer(-12).buffer(12, quad_segs=10)
+    b = ez(plate.buffer(-1.0), FOOT0, FOOT0 + 5.6) + ez(plate, FOOT0 + 1.0, FOOT0 + 4.6)
+    xc = (x0 + x1) / 2
+    for t in (xc - 16, xc + 16):
+        b = b + cube(t - 4.5, t + 4.5, FOOT_Y0 - 12, -50.0, FOOT0, FOOT0 + 9.0)
+    q = PIN_B / 2 + 0.2
+    return b - ex(box(SKI_PIN_Y - q, FOOT0 + SKI_PIN_Z - q, SKI_PIN_Y + q, FOOT0 + SKI_PIN_Z + q), x0 - 1, x1 + 1)
 
 
 def foot_mid(c: float):
@@ -501,6 +523,7 @@ def cap(outline: Polygon, angles=(90, 210, 320)):
     body = body - ey(disc(18.6, seg=32), -31.6, 0)
     for a in angles:
         body = body + cap_post(a)
+    body = body - ey(disc(TOOL_R, *tool_hole(angles[finger_post(angles)]), 16), CAP1 - 1, CAP0 + 1)    # release hole for a toothpick
     return body.simplify(0.005)
 
 
@@ -704,11 +727,15 @@ def crank_gear():
 
 # ---- caps that lock ---------------------------------------------------------------------------------------------
 HOOK, LIP_Y, SNAP_TURN = 0.6, 3.5, 1.7      # hook height; depth of the lip in the gear; degrees a cap turns to pass it
-FINGER_T, FINGER_A = 1.8, 12.0              # spring finger in the gear: thickness, length from its root to the post
+LATCH_R0, LATCH_R1, LATCH_H = 23.2, 25.6, 8.0   # cap latch in the gear: inner and outer radius, depth into the gear
+LATCH_L, LATCH_RAMP = 17.0, 1.5             # its length along the arc; the 45-degree ramp on its inner front edge
+LATCH_OPEN = 1.25                           # how far it must swing out to let the post pass
+TOOL_R, TOOL_AT = 1.1, 3.6
+POST_D = 7.6                                # how deep a cap's posts reach into the gear                  # release hole in the cap: radius, and how far (mm along the arc) before the post
 
 
 def finger_post(angles) -> int:
-    """The post that gets the spring finger: the one nearest the lower left, where the finger can run towards the centre."""
+    """The post that gets the latch: the one nearest the lower left."""
     return min(range(len(angles)), key=lambda i: abs((angles[i] - 210 + 180) % 360 - 180))
 
 
@@ -721,34 +748,52 @@ def _local(p, rv, tv, pts):
     return Polygon([tuple(p + u * rv + v * tv) for u, v in pts])
 
 
-def finger_parts(a, bent: float = 0.0):
-    """(cut, body) of the spring finger beside post `a`: a strip along the radius on the clockwise side of the post, rooted
-    toward the gear's centre, free beyond the post. `bent` pushes it clockwise (as while a cap goes on)."""
-    p, rv, tv = _post_frame(a)
-    g = 0.1 + 2.9                                                # gap between finger and post
-    u0, u1 = -FINGER_A, 2.9                                      # root, free end (radial offsets from the post)
-    cut = _local(p, rv, tv, [(u0, -g + 0.8), (u1 + 0.8, -g + 0.8), (u1 + 0.8, -g - FINGER_T - 0.8), (u0, -g - FINGER_T - 0.8)])
-    cut = cut.union(disc(0.4, *(p + (u0 + 0.05) * rv + (-g + 0.4) * tv), 12)).union(disc(0.4, *(p + (u0 + 0.05) * rv + (-g - FINGER_T - 0.4) * tv), 12))
-    body = _local(p, rv, tv, [(u0 - 0.5, -g - bent), (u1, -g - bent), (u1, -g - FINGER_T - bent), (u0 - 0.5, -g - FINGER_T - bent)])
-    root = _local(p, rv, tv, [(u0 - 3, -g + 0.8), (u0, -g + 0.8), (u0, -g - FINGER_T - 0.8), (u0 - 3, -g - FINGER_T - 0.8)])
-    return cut, body.union(root) if not bent else body.difference(root.buffer(-0.01)).union(root)
+def _arc(r0, r1, a0, a1, h0, h1, profile=None):
+    """A curved strip on the gear's face between radii r0..r1 and angles a0..a1 (degrees), from y = WEB0 + h0 to WEB0 + h1.
+    `profile`: its cross-section in (radius, depth) instead of a rectangle."""
+    prof = profile or [(r0, h0), (r1, h0), (r1, h1), (r0, h1)]
+    m = M.revolve(CrossSection([prof]), 96, a1 - a0)                     # about z, from angle 0 in x-y
+    m = m.transform(np.array([[1, 0, 0, 0], [0, 0, 1, WEB0], [0, -1, 0, 0]], float))  # (x, y, z) -> (x, WEB0 + z, -y)
+    return m.rotate((0, -a1, 0))                                           # angles [-(a1-a0), 0] -> [a0, a1]
+
+
+def latch_parts(a, bent: float = 0.0):
+    """(cut, body) of the cap latch beside post `a`: a curved strip outside the post, rooted clockwise of it, whose free end
+    stands just clockwise of the post and blocks the cap from turning back out of its lock. A ramp on its inner front edge
+    lets the post (or a toothpick through the cap) push it outward. `bent` swings it outward, as while a cap goes on."""
+    p, _, _ = _post_frame(a)
+    span = math.degrees(LATCH_L / ((LATCH_R0 + LATCH_R1) / 2))
+    a0 = a - span
+    cut = _arc(LATCH_R0 - 0.6, LATCH_R1 + 0.6, a0, a + 2.0, -1.0, LATCH_H + 0.9)
+    r0, r1 = LATCH_R0 + bent, LATCH_R1 + bent
+    prof = [(r0 + LATCH_RAMP, 0.0), (r1, 0.0), (r1, LATCH_H), (r0, LATCH_H), (r0, LATCH_RAMP)]
+    body = _arc(r0, r1, a0 - 3.0, a + 1.0, 0, LATCH_H, prof) - ey(disc(3.0, *p, 32), WEB0 - 1, WEB0 + LATCH_H + 1)
+    if bent:                                                    # keep it joined at its root while it is swung out
+        body = body + _arc(LATCH_R0, LATCH_R1, a0 - 3.0, a0 + 0.5, 0, LATCH_H)
+    return cut, body
+
+
+def tool_hole(a):
+    """Where the release hole goes through the cap: over the latch's ramp, just clockwise of the post."""
+    ang = math.radians(a - math.degrees(TOOL_AT / LATCH_R0))
+    return LATCH_R0 * math.cos(ang), LATCH_R0 * math.sin(ang)
 
 
 def post_holes(angles, bent: float = 0.0):
     """Cut from a gear (world orientation): for each post an arc-shaped hole the post can turn along while the cap goes
-    on, a lip in front of the hook, and a pocket behind it; and the spring finger. Returns the solid to subtract and add."""
+    on, a lip in front of the hook, and a pocket behind it; and the latch. Returns the solid to subtract and add."""
     cut, add = None, None
     f = finger_post(angles)
     for i, a in enumerate(angles):
         p, rv, tv = _post_frame(a)
         sweep = unary_union([disc(3.05, *(_post_frame(a - d)[0]), 16) for d in np.linspace(0, SNAP_TURN + 0.4, 6)])
         pocket = sweep.union(disc(3.05 + HOOK + 0.2, *p, 16).intersection(_local(p, rv, tv, [(-5, 0), (5, 0), (5, 6), (-5, 6)])))
-        c = ey(sweep, WEB0 - 1, WEB0 + 6.5) + ey(pocket, WEB0 + LIP_Y, WEB0 + 6.5)
+        c = ey(sweep, WEB0 - 1, WEB0 + POST_D + 0.9) + ey(pocket, WEB0 + LIP_Y, WEB0 + POST_D + 0.9)
         c = c + (ycone(3.05 + 0.6, 3.05, WEB0 - 0.01, WEB0 + 0.6, *p) ^ ey(_local(p, rv, tv, [(-5, 0), (5, 0), (5, 6), (-5, 6)]), WEB0 - 1, WEB0 + 1))
         if i == f:
-            fc, fb = finger_parts(a, bent)
-            c = c + ey(fc, WEB0 - 1, WEB0 + 6.5)
-            add = ey(fb, WEB0, WEB0 + 5.6)
+            fc, fb = latch_parts(a, bent)
+            c = c + fc
+            add = fb
         cut = c if cut is None else cut + c
     return cut, add
 
@@ -757,7 +802,7 @@ def cap_post(a):
     """A post with a hook on its anticlockwise side; the hook catches behind the lip of the gear."""
     p, rv, tv = _post_frame(a)
     x, z = p
-    post = ey(disc(2.9, x, z, 12), CAP0 - 1, WEB0 + 5.6) + ycone(2.9, 2.4, WEB0 + 5.6, WEB0 + 6.1, x, z)
+    post = ey(disc(2.9, x, z, 12), CAP0 - 1, WEB0 + POST_D) + ycone(2.9, 2.4, WEB0 + POST_D, WEB0 + POST_D + 0.5, x, z)
     hook = disc(2.9 + HOOK, x, z, 24).intersection(_local(p, rv, tv, [(-2.0, 1.2), (2.0, 1.2), (2.0, 5), (-2.0, 5)]))
     small = disc(2.9, x, z, 24).intersection(_local(p, rv, tv, [(-2.0, 1.2), (2.0, 1.2), (2.0, 5), (-2.0, 5)]))
     return post + ey(hook, WEB0 + LIP_Y + 0.1, WEB0 + LIP_Y + 1.5) + M.hull(ey(hook, WEB0 + LIP_Y + 1.5, WEB0 + LIP_Y + 1.51) + ey(small, WEB0 + LIP_Y + 2.1, WEB0 + LIP_Y + 2.11))
@@ -796,6 +841,8 @@ def snap_pin(L: float, catch: float, head: int, snap: Snap = SNAP, squeezed: boo
         e = h + 3.0
         hd = box(-e, -e, h, e) if head > 0 else box(-h, -e, e, e)
         hd = hd.buffer(-1.5).buffer(1.5)
+        if abs(head) == 3:                       # a head that stops just above the floor
+            hd = (box(-e, -SKI_PIN_Z + 0.2, h, e) if head > 0 else box(-h, -SKI_PIN_Z + 0.2, e, e)).buffer(-1.0).buffer(1.0)
         if abs(head) == 2:                       # a wide D-shaped head: the pin cannot fit the small-parts cylinder
             hd = disc(20.0, -h + 15.0, 0, 48).intersection(box(-h, -30, 60, 30))
         body = body + ex(hd, -0.3 - head_t, -0.3) + ex(oct_, -1, 0.01)
@@ -823,6 +870,8 @@ PIN_ROWS = {   # name: (origin: inner face of the head, axis, sign, length, catc
     "pin_foot_left": ((-236.0, 22.0, -93.0), "x", 1, 78.1, 72.15, 1, PIN, 4.4),
     "pin_foot_right": ((236.0, 22.0, -93.0), "x", -1, 78.1, 72.15, -1, PIN, 4.4),
     "pin_foot_middle": ((MID_PINS[0], 50.3, -93.0), "y", -1, 24.95, 20.45, -2, PIN_B, 3.0),
+    "pin_ski_left": ((-236.0, SKI_PIN_Y, FOOT0 + SKI_PIN_Z), "x", 1, 70.65, 66.15, 3, PIN_B, 3.0),
+    "pin_ski_right": ((236.0, SKI_PIN_Y, FOOT0 + SKI_PIN_Z), "x", -1, 70.65, 66.15, -3, PIN_B, 3.0),
 }
 
 
@@ -895,7 +944,14 @@ class GearNameWall:
         for name, way, hint in (("pin_foot_left", (-90, 0, 0), "Push a pin through the left foot until it clicks."),
                                 ("pin_foot_right", (90, 0, 0), "Push a pin through the right foot until it clicks."),
                                 ("pin_foot_middle", (0, 40, 0), "From the back, push the pin with the round head through the middle foot into the "
-                                 "frame until it clicks and its head lies flat in its recess.")):
+                                 "frame until it clicks and its head lies flat in its recess."),
+                                ("ski_left", (0, -60, 0), "Slide the left ski's two tongues into the channels under the front of the left foot."),
+                                ("pin_ski_left", (-90, 0, 0), "Lock the left ski with a short pin pushed in from the outside until it clicks."),
+                                ("ski_right", (0, -60, 0), "Slide the right ski into the right foot."),
+                                ("pin_ski_right", (90, 0, 0), "Lock the right ski with a short pin.")):
+            if name.startswith("ski"):
+                add(part(name, ski(name.endswith("left")), "up", C[th.feet]), [way], hint)
+                continue
             how = "back_down" if PIN_ROWS[name][1] == "x" else "side"
             pt = part(name, pin_world(name), how, C[th.feet])
             squeeze[name] = part(name, pin_world(name, squeezed=True), how, C[th.feet])
@@ -945,7 +1001,7 @@ class GearNameWall:
             even = k % 2 == 0
             turn = (1 if even else -1) * -60 * k
             pt = part(f"gear_{k + 1}", gear(even, GROW, turn, th.posts), "front_down", C[th.gears[k % 2]], T(gx(k)))
-            bent[k] = part(f"gear_{k + 1}", gear(even, GROW, turn, th.posts, bent=0.9), "front_down", C[th.gears[k % 2]], T(gx(k)))
+            bent[k] = part(f"gear_{k + 1}", gear(even, GROW, turn, th.posts, bent=LATCH_OPEN), "front_down", C[th.gears[k % 2]], T(gx(k)))
             number = affinity.translate(wall_art.digit(k + 1, 8.0), 0, 13.0)
             ink = "white" if th.gears[k % 2] in ("black", "blue", "green") else "black"
             add(inlay(pt, [*th.gear_art(k), (ink, number)], WEB0, disc(30.9, seg=48).difference(disc(7.5)), T(gx(k))), [(0, -60, 0)],
@@ -956,8 +1012,8 @@ class GearNameWall:
         for k in range(N):
             o = unary_union([th.cap_outline(k), disc(20.6, seg=32), *(disc(3.9, x, z) for x, z in posts(th.posts))])
             pt = part(f"cap_{k + 1}", cap(o, th.posts), "front_down", C[th.cap[k % 2]], T(gx(k)))
-            add(inlay(pt, th.cap_art(k), CAP1, o.buffer(-1.6), T(gx(k))), [("turn", (gx(k), 0, 0), (0, 1, 0), SNAP_TURN), (0, -60, 0)],
-                f"Hold cap {k + 1} against its gear, turned clockwise as far as it goes, push it in and let go: it clicks into place. It fits one way only: "
+            add(inlay(pt, th.cap_art(k), CAP1, o.buffer(-1.6).difference(disc(TOOL_R + 0.4, *tool_hole(th.posts[finger_post(th.posts)]), 16)), T(gx(k))), [("turn", (gx(k), 0, 0), (0, 1, 0), SNAP_TURN), (0, -60, 0)],
+                f"Hold cap {k + 1} against its gear, turned clockwise as far as it goes, push it in, then turn it back until the latch clicks. It fits one way only: "
                 "if it is not upright, the gear is set wrong.")
             steps[-1].flex = {f"gear_{k + 1}": bent[k]}
         a = Assembly("gear-name-wall", parts, steps, self.min_age_months, notes=[
@@ -965,8 +1021,8 @@ class GearNameWall:
             "It is a tall toy: tie it to the wall or shelf through the two small holes at the back.",
             "Fit gears in the starting position. All numbers and all caps upright means the order is right.",
             "Panels, caps, gears, landscape and crest carry 0.6 mm inlays in other colours, printed face down on the bed.",
-            "Caps lock: a hook on each post catches behind a lip in the gear, and a spring finger in the gear keeps it there. "
-            "To take a cap off, hold the gear, turn the cap clockwise as far as it goes and pull.",
+            "Caps lock: a hook on each post catches behind a lip in the gear, and a latch in the gear stops the cap turning back. "
+            "To take a cap off, push a toothpick into the small hole in the cap, turn the cap clockwise as far as it goes and pull.",
             "A slip clutch in the middle wheel clicks if the machine is blocked: it is telling you to stop, not broken.",
             "All pins snap in. The four beam pins can come out again (squeeze their barbs at the back, push them to the front), so "
             "the beam lifts off and the name panels can be changed. The foot pins stay in for good.",
@@ -1027,15 +1083,14 @@ def mechanism():
 
 
 def strength(a: Assembly):
-    """How hard a push at the top tips the toy over (the stresses are bounded in robust_spec)."""
+    """How hard a pull at the top edge must be to tip the toy over, each way, with the lightest masses the parts can have
+    (proved in Lean as SP toy_stays)."""
     from ..checks import R
-    from ..mechanism import support_angle
-    mass = support_angle(a.parts)[4] / 1e6 * 1.25 * 0.5        # kg, about half solid
-    need = mass * 9.81 * 85 / (ZTOP + 4 - FOOT0)               # the feet reach at least 85 mm front and back
-    yield R("ME7", "push at the top", "pass" if need >= 15 else "warn", "H",
-            f"estimated mass {mass:.1f} kg; a steady push of about {need:.0f} N at the top edge tips it over. A toddler pulling "
-            "on the top can do that: tie it to the wall or shelf through the two holes at the back", measured=need, limit=4)
-
+    from ..spec import pull_data
+    for way, need, got in pull_data(a)[2]:
+        yield R("ME7", f"pull at the top, {way}", got >= need, "C",
+                f"it takes {got:.1f} N at the top edge to tip it {way} (needs {need:g} N), even if every part prints at its lightest",
+                measured=got, limit=need)
 
 def station(grow: float = GROW):
     """One gear and one prism, for the drive-and-lock check."""
@@ -1104,12 +1159,6 @@ def robust_spec(a: Assembly, res: list):
     out.free = {p: (i == 0 or p in passed) for i, p in enumerate(out.order)}
     out.colours = {p.id: NAMES.get(p.colour, p.colour) for p in a.parts}
     out.held = rb.holders(a, mans)
-    pla, twist = mat["pla"], mat["loads"]["twist"]
-    k = [3 * E * 5.6 * FINGER_T ** 3 / 12 / FINGER_A ** 3 for E in pla["modulus"]]
-    t_off = [kk * (HOOK - 0.15 + 0.1) * POST_R for kk in k]
-    out.disclosures.append(("RB8", "cap twist", t_off[0] >= twist,
-                            f"a cap comes off when it is twisted by about {t_off[0]:.0f} to {t_off[1]:.0f} N mm against its gear, which takes holding "
-                            f"the gear (or the crank) with the other hand; the torsion test uses {twist:.0f} N mm. A straight pull does not take it off."))
     return out
 
 
@@ -1209,9 +1258,15 @@ def robust_bounds(a: Assembly, cl: Clutch | None = None):
     B(Bound("RB2", "clutch arm strain", "strain at the root of a clutch arm while it slips (it may slip many times)", 0.5,
             [F(cl.depth - 0.115 - 2 * e, cl.depth - 0.115 + 2 * e, "bump travel (mm)"), F(*cn["arm"], "R sin(phi) (mm)"), dim(cl.t, "arm thickness (mm)", e)],
             [F(*cn["G"], "G (mm^3)")], pla["strain_often"], True, ""))
-    y_f = 0.6 + 2 * e
-    B(Bound("RB3", "cap spring finger strain", "strain in a gear's spring finger while a cap clicks in", 1.5,
-            [dim(FINGER_T, "finger thickness (mm)", e), F(0, y_f, "bend (mm)")], [F(FINGER_A, FINGER_A, "length (mm)")] * 2, pla["strain_once"], True, ""))
+    lt, rm = LATCH_R1 - LATCH_R0, (LATCH_R0 + LATCH_R1) / 2
+    B(Bound("RB3", "cap latch strain", "strain in a gear's latch while a cap goes on, or while a toothpick releases it", 1.5,
+            [dim(lt, "latch thickness (mm)", e), F(0, LATCH_OPEN + 2 * e, "swing (mm)")], [F(LATCH_L - 0.5, LATCH_L, "latch length (mm)")] * 2,
+            pla["strain_once"], True, ""))
+    sag = rm * (1 - math.cos(LATCH_L / rm))                  # the push along the arc bends its root through this lever
+    B(stress("RB1", "cap latch", f"a gear's cap latch, the cap twisted with {L['twist']:.0f} N mm against its held gear: the post pushes the "
+             "latch's end along its length", "rect", F(0, L["twist"], "twist (N mm)"), F(0, sag + e, "bow of the arc (mm)"),
+             {"b": dim(POST_D - LATCH_RAMP, "depth over which the post bears (mm)", e, 1), "h": dim(lt, "latch thickness (mm)", e),
+              "den": [F(LATCH_R0, LATCH_R1, "radius where the post meets the latch (mm)")]}, along, sf, "the latch lies flat while printing"))
     for size, what in ((PIN, "8 mm foot pins"), (PIN_B, "6 mm beam and middle-foot pins")):
         tp = (size - SNAP.slot * size / PIN) / 2
         B(Bound("RB3", f"snap prong strain, {what}", f"strain in a prong of the {what} while it passes its holes", 1.5,

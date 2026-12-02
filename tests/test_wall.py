@@ -54,7 +54,7 @@ def test_artwork_stays_on_the_panel_and_does_not_overlap(style):
 
 
 def test_parts_are_sound_and_unique(wall):
-    assert len(wall.parts) == len({p.id for p in wall.parts}) == 65
+    assert len(wall.parts) == len({p.id for p in wall.parts}) == 69
     for p in wall.parts:
         assert p.mesh.is_watertight and manifold(p.mesh).status().name == "NoError", p.id
         for _, m in p.inlay:
@@ -242,7 +242,7 @@ def test_snaps_hold_and_go_in_only_when_flexed(wall):
     assert checks.travel(squeezed, [chassis], np.array([-1.0, 0, 0]), 90) == 90
     cap, gear = manifold(wall.part("cap_3").placed), manifold(wall.part("gear_3").placed)
     assert checks.travel(cap, [gear], np.array([0, -1.0, 0]), 60) < 1.0, "a straight pull must not take a cap off"
-    assert checks.turn_travel(cap, [gear], (g.gx(2), 0, 0), (0, 1, 0), g.SNAP_TURN) < 0.5, "the spring finger stops the cap turning out of its lock"
+    assert checks.turn_travel(cap, [gear], (g.gx(2), 0, 0), (0, 1, 0), g.SNAP_TURN) < 0.5, "the latch stops the cap turning out of its lock"
 
 
 def test_a_part_without_its_pins_is_found_loose(wall):
@@ -299,7 +299,7 @@ lean_only = pytest.mark.skipif(not __import__("toys.lean", fromlist=["x"]).avail
 def test_specs_proved(wall, tmp_path):
     plan = {"jobs": [job("a", 300, {"#f4f2ec": 300.0})]}
     res = spec.prove(wall, tmp_path, plan, {"white": 1000})
-    assert [r.level for r in res] == ["P"] * 7 and all(r.status == "pass" for r in res)
+    assert [r.level for r in res] == ["P"] * 8 and all(r.status == "pass" for r in res)
 
 
 @lean_only
@@ -326,4 +326,28 @@ def test_false_specs_are_rejected(wall, tmp_path, monkeypatch):
     plan = {"jobs": [job("a", 300, {"#f4f2ec": 300.0, "#f08a24": 5.0})]}
     monkeypatch.setattr(spec, "balance_data", lambda a, tilt=60.0, f=spec.balance_data: f(a, 60.0))
     res = {r.subject: r.status for r in spec.prove(bad, tmp_path, plan, {"white": 200})}
-    assert res == {"balanced": "fail", "ratio": "fail", "order": "pass", "scenes": "pass", "spins": "pass", "loadable": "fail", "budget": "fail"}
+    assert res == {"stays": "pass", "balanced": "fail", "ratio": "fail", "order": "pass", "scenes": "pass", "spins": "pass", "loadable": "fail",
+                   "budget": "fail"}
+
+
+@lean_only
+def test_turn_checker_accepts_a_free_turn_and_rejects_a_blocked_one(tmp_path):
+    import subprocess
+    from toys import lean, motion
+    lean.build()
+    box = lambda c, s: motion.to_um(trimesh.creation.box((s, s, s), trimesh.transformations.translation_matrix(c)))
+    mover = box((30, 0, 0), 4)                               # turns about the y axis by up to 5 degrees: moves toward -z
+    clear, hit = box((30, 0, 8), 4), box((30, 0, -4), 4)
+    r = motion.turn_params(0, 0, 5.0)
+    assert motion.search_turn(mover, hit, r) is None
+    c = motion.search_turn(mover, clear, r)
+    assert c is not None
+    good, bad = tmp_path / "good.motion", tmp_path / "bad.motion"
+    good.write_text(c.text(), encoding="ascii")
+    head = c.text().split("\n")
+    h = head[0].split()
+    h[3] = str(int(h[3]) * 4)                                # claims a bigger turn than its corners cover
+    bad.write_text("\n".join([" ".join(h), *head[1:]]), encoding="ascii")
+    exe = lean.LEAN_DIR / ".lake" / "build" / "bin" / f"motioncheck{lean.EXE}"
+    out = subprocess.run([str(exe), str(good), str(bad)], capture_output=True, text=True).stdout
+    assert f"ACCEPT {good}" in out and f"REJECT {bad}" in out

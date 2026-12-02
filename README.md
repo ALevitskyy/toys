@@ -58,12 +58,18 @@ caterpillar), ten visual themes (`--set theme=night`). Beyond the usual checks i
 | RB4 | every running gap, snap overlap and clearance still holds with each printed surface 0.075 mm off | C, P |
 | RB5 | in the finished toy every part, pushed in any of six directions, runs into another part: nothing comes loose | C, P |
 | RB6, RB7 | the plan adds every part once along a free path (snaps flexed); the parts list is printed parts only | C, P |
+| ME7, SP | does not tip when pulled at the top edge (10 N forward, 7 N back or sideways), whatever each part weighs within its range (`Stays`) | C, P |
+| AS3 | insertion paths, including the small turn that seats a cap, proved collision-free by a Lean-verified checker (`chk`, `chkTurn`) | C, P |
 
 The robustness bounds (`src/toys/robust.py`, figures in `profiles/materials.toml`) are written as `c * x1 * ... / (y1 * ...)`
 with every input a range: the load, each printed dimension +-2 x 0.075 mm, the plastic's stiffness and strength, friction.
 Lean proves the worst corner of every range is still within its limit (`AtMost`, `AtLeast` in `lean/ToySpec.lean`); the
 formulas themselves (beam bending, Lewis, Castigliano for the clutch arm) are textbook models and are trusted.
 `toys.sections` draws cut-aways of the joints for inspection.
+
+The motion checker (`lean/MotionCheck.lean`, proved in `lean/Motion.lean`) covers straight moves and turns about a line
+parallel to y: for a turn of at most θ, every point stays in the parallelogram spanned by four corner images (cosine between
+1 - θ²/2 and 1, sine between 0 and θ), so one plane with all corner images on one side separates the whole turning part.
 
 ## Designing with critique
 

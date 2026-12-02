@@ -93,7 +93,7 @@ def wall_sections(a, out: Path) -> list[Path]:
             out / "s2-crank.png", 7.0),
         cut(a, (cx, 0.0, cz), (0, 0, 1), (0, 1, 0), (-30, -35, 15, 35), "Middle wheel, cut along its peg: pinion with flange, spring, ring, all held by the landscape",
             out / "s3-middle.png", 10.0),
-        cut(a, tuple(P), (rv[0], 0, rv[1]), (0, 1, 0), (-36, -8, -14, 8), "Cap lock, cut through a post: hook behind the lip of the gear; spring finger beside the post",
+        cut(a, tuple(P), (rv[0], 0, rv[1]), (0, 1, 0), (-36, -8, -14, 8), "Cap lock, cut through a post: hook behind the lip of the gear; latch beside the post",
             out / "s4-caplock.png", 30.0),
         cut(a, (-200.0, 22.0, -90.5), (0, 0, 1), (1, 0, 0), (-42, -14, 52, 14), "Left foot pin, cut through one prong: head outside, barb behind the frame's wall",
             out / "s5-footpin.png", 9.0),

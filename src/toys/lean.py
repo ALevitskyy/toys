@@ -82,9 +82,22 @@ def check_motion(a: Assembly, out: Path) -> dict[str, dict]:
             here = {q: motion.to_um(s.flex[q].placed) if q in s.flex else tris[q] for q in [*placed, s.part]}
             mover = here[s.part]
             for j, seg in enumerate(s.removal):
-                if isinstance(seg[0], str):                     # a turn: the checker proves straight moves only
-                    stats["missing"].append(f"segment {j + 1} (a {seg[3]:g} degree turn)")
+                if isinstance(seg[0], str):                     # a turn about a line parallel to y: the turn checker
                     _, centre, axis, deg = seg
+                    if tuple(np.round(axis, 9)) != (0, 1, 0) or deg <= 0 or pos.any():
+                        stats["missing"].append(f"segment {j + 1} (a turn the checker does not cover)")
+                    else:
+                        r = motion.turn_params(int(round(centre[0] * 1000)), int(round(centre[2] * 1000)), deg)
+                        for q in placed:
+                            c = motion.search_turn(mover, here[q], r)
+                            stats["segments"] += 1
+                            if c is None:
+                                stats["missing"].append(f"segment {j + 1} against {q}")
+                                continue
+                            stats["leaves"] += c.leaves
+                            f = out / f"m{i}_{j}_{placed.index(q)}.motion"
+                            f.write_text(c.text(), encoding="ascii")
+                            files[str(f)] = s.part
                     m = trimesh.transformations.rotation_matrix(np.radians(deg), np.asarray(axis, float), np.asarray(centre, float))
                     mover = np.round(trimesh.transform_points((mover / 1000).reshape(-1, 3), m).reshape(-1, 3, 3) * 1000).astype(np.int64)
                     continue

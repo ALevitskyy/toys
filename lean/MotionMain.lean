@@ -41,8 +41,21 @@ partial def rdS (ts : Array String) (i : Nat) : Except String (S × Nat) := do
     return (.splitT v l r, m)
   | x => .error s!"bad node {x}"
 
+/-- A turn problem: `turn cx cz tn td cn sn d`, then A, B and the certificate (proved sound in `Motion.lean`). -/
+def decideTurn (ts : Array String) : Except String Bool := do
+  let r : Turn := ⟨← rdInt ts 1, ← rdInt ts 2, ← rdInt ts 3, ← rdInt ts 4, ← rdInt ts 5, ← rdInt ts 6, ← rdInt ts 7⟩
+  let nA := (← rdInt ts 8).toNat
+  let A ← rdTris ts 9 nA
+  let i := 9 + 9 * nA
+  let nB := (← rdInt ts i).toNat
+  let B ← rdTris ts (i + 1) nB
+  let (c, last) ← rdS ts (i + 1 + 9 * nB)
+  if last ≠ ts.size then .error "trailing data"
+  return chkTurn r c A B
+
 def decideFile (text : String) : Except String Bool := do
   let ts := ((text.split Char.isWhitespace).toList.map (·.toString)).filter (· ≠ "") |>.toArray
+  if (← rdTok ts 0) = "turn" then return ← decideTurn ts
   let nA := (← rdInt ts 0).toNat
   let A ← rdTris ts 1 nA
   let i := 1 + 9 * nA
