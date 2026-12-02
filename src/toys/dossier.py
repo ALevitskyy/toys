@@ -112,6 +112,13 @@ def page(project: str | None = None) -> Path:
     by: dict[int, list] = {}
     for v in gallery.versions(project):
         by.setdefault(v["iteration"], []).append(v)
+    names = sorted({v["design"] for v in gallery.versions(project)})
+    its = sorted(by)
+    cell = {(v["design"], v["iteration"]): v for v in gallery.versions(project)}
+    head = "".join(f"<th>{i}</th>" for i in its)
+    rows = "".join(f"<tr><th>{E(n)}</th>" + "".join(f"<td>{cell[(n, i)]['score'] if (n, i) in cell and cell[(n, i)]['score'] is not None else ''}</td>" for i in its) + "</tr>" for n in names)
+    out.append(f"<h2>Critic's score by iteration</h2><div class=scroll><table><tr><th>design</th>{head}</tr>{rows}</table></div>"
+               "<p><small>Two critics each round, each judging five designs; differences under about 0.4 are within their disagreement.</small></p>")
     for it in sorted(by, reverse=True):
         out.append(f"<h2>Iteration {it}</h2><div class=grid>")
         for v in sorted(by[it], key=lambda v: -(v["score"] or 0)):
@@ -129,6 +136,7 @@ def page(project: str | None = None) -> Path:
     css = ("body{font:16px/1.5 system-ui,sans-serif;margin:24px;background:#f6f4ee;color:#23282f}.grid{display:grid;gap:20px;"
            "grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}article{background:#fff;border:1px solid #d9d4c8;border-radius:10px;padding:14px}"
            "video,img{width:100%;border-radius:8px}h3{margin:8px 0 0}p{margin:4px 0}small{color:#5f656e}code{font-size:13px;background:#eef1f4;padding:3px 6px;border-radius:5px}"
+           "table{border-collapse:collapse}td,th{padding:4px 10px;border-bottom:1px solid #d9d4c8;text-align:right}th:first-child{text-align:left}.scroll{overflow-x:auto}"
            "@media(prefers-color-scheme:dark){body{background:#1b1e23;color:#ebe8e0}article{background:#262a31;border-color:#3f454e}small{color:#a3a9b3}code{background:#1b1e23}}")
     f = gallery.HOME / "index.html"
     f.write_text(f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Toy gallery</title><style>{css}</style>"
