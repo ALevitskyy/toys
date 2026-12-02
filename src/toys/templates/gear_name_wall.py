@@ -316,7 +316,7 @@ def chassis(left: bool, c: float, hide=lambda x: -50.0):
     sx = -1 if left else 1
     plate = box(-XL, FLOOR + 6, XL, ZTOP).intersection(side)
     for x in map(gx, range(N)):                            # the back is open: it shows the previous and next scene
-        plate = plate.difference(box(x - 26, 50, x + 26, 116).buffer(-5).buffer(5))
+        plate = plate.difference(box(x - 16, 50, x + 16, 116).buffer(-5).buffer(5))
     for x0 in np.arange(-XL + 14, XL - 30, 34.0):          # hidden behind the landscape
         x1 = x0 + 26
         top = min(hide(x) for x in np.linspace(x0 - 4, x1 + 4, 9)) - 18      # the plate is 50 mm behind the landscape: allow for parallax
@@ -541,7 +541,10 @@ class GearNameWall:
         add(part("chassis_right", chassis(False, c, th.apron_top if th.apron_extra is None else (lambda x: -84.0)), "back_down", C[th.frame]), [(0, -120, 0)], "Press the right half down into the jigsaw seam.")
         x, z = COMP
         cp = compound().rotate((0, mesh_offsets()["comp"], 0)).translate((x, 0, z))
-        add(part("middle_wheel", cp, "back_down", C[th.wheel]), [(0, -90, 0)], "Slide the middle wheel onto its peg.")
+        wheel_pt = part("middle_wheel", cp, "back_down", C[th.wheel])
+        if th.wheel != th.crank:
+            inlay(wheel_pt, [(th.crank, disc(31.0, x, z, 48).difference(disc(27.6, x, z, 48)))], -4.0, disc(32.0, x, z, 48))
+        add(wheel_pt, [(0, -90, 0)], "Slide the middle wheel onto its peg.")
         ck = crank().rotate((0, mesh_offsets()["crank"], 0)).translate((CRANK[0], 0, CRANK[1]))
         add(part("crank", ck, "back_down", C[th.crank], supports_ok=True), [(0, -90, 0)], "Slide the crank onto its peg.")
         for left in (True, False):

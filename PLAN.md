@@ -22,6 +22,20 @@ Tested: 253 automated tests pass. In a sabotage audit (`scripts/mutation_audit.p
 caught. A first run missed four, including one in the line that computes the verdict; tests were added and those now fail as they should.
 
 Templates built: interlocking discs, ring stacker, object permanence box, shape sorter, name puzzle.
+
+### Added on 2026-12-01 and 02
+
+| Piece | State | Notes |
+|---|---|---|
+| Gear name wall | Software done, nothing printed | 62 parts, ten themes, all pass every check. Mechanism checks ME1-ME8; Lean specs for balance under any infill, gear ratio, letter order, scenes, floor clearance at any angle, spools and filament budget |
+| Filament economy | Done | Shell-model estimate (tested against the slicer), "would a cavity save anything", multi-colour slicing with purge, spool budget per colour |
+| Critic loop | Done | `toy-critic` agent, rubric and growing lessons in `critic/`; six iterations saved in `gallery/` (git-ignored); `/critique`, `/gallery` |
+| Design studio | Built, not tried with a live model | `toys studio`: page plus an agent run through the local `claude` command; tested with a stand-in command |
+| Conversation records | Done | Stop hook writes `conversations/` (git-ignored); `toys record` |
+
+Not done: the critic has never been calibrated against your own picks (`critic/calibration.jsonl` starts when you pick);
+caps are held by a close fit, not a snap; open gear meshes are pinch points for over-3s; SF4 still reports square edges on
+the frame and feet.
 Not built from the roadmap: knobbed cylinders, gear board, map puzzle.
 Checks not built: SF7 (cup seal), SF9 (strength), AS6, AS7, PR9; ASTM F963 clauses listed in every report.
 

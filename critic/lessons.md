@@ -41,3 +41,7 @@ judging. Each lesson: the rule, then (source). User reactions outrank everything
 - Keep each colour about 10% under a spool: estimates, purge and one failed plate eat the rest. Now machine-checked. (i05)
 - When a reach or size limit clips a drawing, check that the clipped part was not the one that identified it (rabbit ears). (i05)
 - A story carried by one small mark (a Z, a valve) needs a clear glyph of 8 mm or more. (i05)
+- When a colour rule cycles over repeated items, check every combination against its own background: one rotation drew a black car on a black disc. (i06)
+- A motif drawn in lines on a ground of its own colour disappears: give it a silhouette in a colour different from what is behind it. (i06)
+- Themes whose repeated parts carry an order (counting spots, matching shapes) beat mere decoration. (i06)
+- Parts every theme shares (feet, back, beam) set the floor of the look and must be designed, not left as brackets. (i06)

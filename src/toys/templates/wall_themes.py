@@ -191,8 +191,12 @@ def _meadow():
     pollen = unary_union([circle(1.3, 6.5 * math.cos(a), 6.5 * math.sin(a)) for a in np.arange(8) * math.pi / 4] + [circle(1.6)])
 
     def art(k):
-        bug = ladybird(2 if k == 1 else 5, 0.34)
-        inner = [("black", at(bug, 0, 0, 1, 25 + 40 * k)), ("orange", at(circle(7.4, 0, -1.5).difference(bug), 0, 0, 1, 25 + 40 * k))] if k in (1, 4) else [("white", pollen)]
+        if k in (1, 4):
+            rot = 35 if k == 1 else -145
+            bug = at(ladybird(2 if k == 1 else 5, 0.52), 12, 10, 1, rot)
+            body = at(circle(13.6, 0, -1.5), 12, 10, 0.52, rot)
+            return [("green", gaps), ("orange", circle(9.5)), ("white", pollen.intersection(circle(9.5))), ("black", body.buffer(1.2)), ("orange", body), ("black", bug)]
+        inner = [("white", pollen)]
         return [("green", gaps), ("orange", circle(13.2)), *inner]
     blooms = [(at(flower(8, 2.4, 4.6, 4), q * x, z), circle(2.3, q * x, z)) for q in (-1, 1) for x, z in ((124, -80), (148, -74))]
     return Theme("Meadow", "Daisies tumble on a green hill; two have a ladybird visitor", "white", "green", "green", "green", "green", ("orange", "green"), ("white", "white"),
@@ -237,8 +241,8 @@ def house(x, base, w, h, roof):
 
 def sleepy(k):
     """Lids, a bigger smile and cheeks, so that it stays a face in any position."""
-    shut = [arc(6.5, 236, 304, 2.4, q * 8.5, 9.0) for q in (-1, 1)]
-    mouth = [arc(8.5, 205, 335, 3.4, 0, 0), circle(4.2, 0, -7.5), arc(7.5, 210, 330, 3.4, 0, -1)][k % 3]
+    shut = [box(q * 8.5 - 4.6, 3.6, q * 8.5 + 4.6, 6.2).buffer(-1.2).buffer(1.2) for q in (-1, 1)]
+    mouth = circle(3.4, 0, -6.5)
     if k == 4:
         shut[1] = circle(3.6, 8.5, 5)                        # one of them is not asleep
     return unary_union([*shut, mouth]), unary_union([circle(3.2, q * 14.2, -2.0) for q in (-1, 1)])
@@ -254,7 +258,7 @@ def _night():
 
     def art(k):
         if k not in (1, 4):
-            return [("orange" if k % 2 else "white", unary_union([circle(2.6, x, z) for x, z in ((-7, 6), (6, 1), (-1, -8))]))]
+            return [("orange" if k % 2 else "white", circle(7.5, 2, 1).difference(circle(6.2, 5.5, 3.5)))]
         f, c = sleepy(k)
         return [("black", at(f, 0, -0.5, 1.08)), ("white", at(c, 0, -0.5, 1.08))]
     return Theme("Night", "Stars roll over a sleeping town; one star sleeps, one is awake", "black", "black", "blue", "blue", "blue", ("white", "orange"), ("orange", "white"),
@@ -288,6 +292,8 @@ def _bauhaus():
     return Theme("Bauhaus", "Circle, square, triangle: every column matches; one circle is a face", "white", "black", "black", "black", "black", ("orange", "blue"), ("white", "black"),
                  "white", "blue", "orange", ("orange", "black", "white"), ("orange", "blue"), font="rubik", style="solid", cat_style="geo", posts=(90, 205, 335),
                  cap_outline=lambda k: caps[k % 3], cap_art=art, apron_top=lambda x: -56.0,
+                 apron_art=[i for q in (-1, 1) for i in (("orange", circle(9, q * 110, -78)), ("blue", box(q * 132 - 8, -86, q * 132 + 8, -70)),
+                                                    ("white", at(triangle(19), q * 154, -78)))],
                  crest_shape=soft(unary_union([crest, *shapes]).intersection(box(-XE - 4, CREST0, XE + 4, 300)), 0.8).union(crest), crest_art=arts)
 
 
@@ -300,7 +306,7 @@ def _ladybird():
              5: [(0, 7), (-14, 3), (14, 3), (-9, -13), (9, -13)], 6: [(-10, 8), (10, 8), (-15, -5), (15, -5), (-7, -17), (7, -17)]}
 
     def art(k):
-        wings = body.intersection(circle(24.2, 0, -1.5)).difference(circle(13, 0, 22)).difference(box(-1.0, -40, 1.0, 40))
+        wings = body.intersection(circle(23.2, 0, -1.5)).difference(circle(13, 0, 22)).difference(box(-1.0, -40, 1.0, 40))
         holes = unary_union([circle(4.3, x, z) for x, z in place[k + 1]])
         return [("orange", wings.difference(holes)), ("white", unary_union([circle(3.2, q * 5, 23) for q in (-1, 1)])), ("black", unary_union([circle(1.5, q * 4.6, 23.6) for q in (-1, 1)]))]
     leaves = unary_union([at(leaf(22, 10), q * x, z, 1, q * r) for q in (-1, 1) for x, z, r in ((118, -82, 25), (138, -85, -20), (156, -78, 30))])
@@ -316,17 +322,17 @@ def swirl(hand=1):
 
 def _contrast():
     b = bumps(19.5, 0, 12)
-    friends = [9, 7, 6]
+    friends = [1, 9, 1]
 
     def art(k):
-        return [("black", at(face(friends[k // 2], 1.3), 0, 0.5))] if k % 2 == 0 else [("white", swirl(1 if k % 4 == 1 else -1))]
+        return [("black", at(face(friends[k // 2], 1.55), 0, 0.5))] if k % 2 == 0 else [("white", swirl(1 if k % 4 == 1 else -1))]
     return Theme("High contrast", "Black, white and one orange spark; faces and hypnotic swirls", "white", "black", "black", "black", "black", ("black", "orange"), ("white", "black"),
                  "white", "white", "orange", ("orange", "black", "white"), ("orange", "white"), cap_art=art, apron_top=lambda x: -56.0, crest_shape=band([c for _, c in b]))
 
 
 def _sunshine():
     clouds = mirrored([cloud_at(x, CREST0 + 7, w) for x, w in ((46, 88), (128, 100), (200, 72))])
-    moods = (9, 7, 6, 3, 8, 7)
+    moods = (1, 9, 1, 3, 1, 8)
 
     def art(k):
         cheeks = unary_union([circle(3.0, q * 14.5, -3.5) for q in (-1, 1)])
@@ -357,13 +363,13 @@ def _snail():
     def art(k):
         f, eye = foot, [("white", circle(2.5, 16.6, 0.4)), ("black", circle(1.3, 17.2, 0.4))]
         extra = []
-        if k == 3:                                           # asleep: head down, eye shut, Z Z
-            f, eye = LineString([(-18, -14.5), (9, -14.5), (14, -11), (15, -7)]).buffer(4.8, quad_segs=10), [("white", arc(2.8, 200, 340, 1.7, 15.2, -5.4))]
+        if k == 3:                                           # asleep: gone into its shell, Z Z
+            f, eye = box(-15, -19, 9, -10).buffer(-3).buffer(3), []
             from .wall_art import glyph
             z = glyph("nunito", "Z")
             x0, y0, x1, y1 = z.bounds
-            zz = [affinity.translate(affinity.scale(affinity.translate(z, -x0, -y0), 9 / (y1 - y0) * q, 9 / (y1 - y0) * q, origin=(0, 0)), x, y) for q, x, y in ((1.0, 6, 12), (0.75, 15, 19))]
-            extra = [("black", unary_union(zz))]
+            zz = [affinity.translate(affinity.scale(affinity.translate(z, -x0, -y0), 9 / (y1 - y0) * q, 9 / (y1 - y0) * q, origin=(0, 0)), x, y) for q, x, y in ((1.0, 7, 4), (0.8, 13, -6))]
+            extra = [("black", unary_union(zz).intersection(circle(19)))]
         out = [("green", f), ("orange", shell), ("white", sp), *eye, *extra]
         out = [(c, at(q, 0.6, 1.0, 1.12)) for c, q in out]
         return out if k % 2 == 0 else [(c, affinity.scale(q, -1, 1, origin=(0, 0))) for c, q in out]     # odd gears turn the other way
@@ -410,13 +416,14 @@ def _town():
     moods = (0, 1, 3, 2, 4, 5)
 
     body, win, wheels = car_top(17, 31)
-    paint = ("orange", "blue", "white", "orange", "blue", "white")
+    wheels = unary_union([box(q * 9.4 - 2.4, z - 4.2, q * 9.4 + 2.4, z + 4.2).buffer(-1).buffer(1) for q in (-1, 1) for z in (-9, 9)])
+    lights = unary_union([circle(1.6, q * 5, 14.2) for q in (-1, 1)])
+    paint = ("orange", "blue", "black", "orange", "blue", "black")
 
     def art(k):                                              # one big car seen from above, as if parked on a turntable
         place = lambda q: at(q, 0, 0, 1, -90)
-        road = [("white", ring(21.6, 19.4))]
-        return road + [("black", place(wheels)), (paint[k] if paint[k] != "white" else "black", place(body)), ("white" if paint[k] != "white" else "orange", place(win))]
-    return Theme("Little town", "Six little cars spin on turntables above a road", "white", "orange", "white", "black", "orange", ("blue", "orange"), ("black", "black"),
+        return [("black", place(wheels)), (paint[k], place(body)), ("white", place(win)), ("white" if paint[k] == "black" else "black", place(lights))]
+    return Theme("Little town", "Six little cars spin on turntables above a road", "white", "orange", "white", "black", "orange", ("blue", "orange"), ("white", "white"),
                  "white", "white", "orange", ("blue", "white", "black"), ("orange", "blue"), font="rubik", cap_art=art, apron_top=lambda x: -56.0,
                  apron_art=[("white", dash)], crest_shape=unary_union([box(-XE - 4, CREST0, XE + 4, CREST0 + 5), *(soft(q, 0.8) for q in shapes)]), crest_art=arts)
 
@@ -447,8 +454,8 @@ def _friends():
         if k == 5:
             out.insert(1, ("orange", unary_union([affinity.scale(circle(7.5, 0, 0), 1.35, 0.8).buffer(0), circle(6.5, -5.5, -9), circle(6.5, 5.5, -9)]).intersection(circle(20)).buffer(0)))
         if k == 2:                                           # panda: black patches round the eyes
-            out.insert(1, ("black", unary_union([at(affinity.scale(circle(5.2), 0.8, 1.15), q * 7.5, 4, 1, q * -25) for q in (-1, 1)])))
-            out.append(("white", unary_union([circle(1.6, q * 7, 5.4) for q in (-1, 1)])))
+            out.insert(1, ("black", unary_union([at(affinity.scale(circle(6.0), 0.85, 1.25), q * 8.2, 3.5, 1, q * -30) for q in (-1, 1)])))
+            out.append(("white", unary_union([circle(2.3, q * 7.4, 5.2) for q in (-1, 1)])))
         if k == 1:
             out.append(("black", unary_union([LineString([(q * 11, 0), (q * 19, 2)]).buffer(0.9) for q in (-1, 1)] + [LineString([(q * 11, -3.5), (q * 19, -4.5)]).buffer(0.9) for q in (-1, 1)])))
         return out
@@ -462,6 +469,7 @@ def _friends():
 
 # Spool budget: each colour stays about 10% under a 1 kg spool (checked in the tests). The prisms hardly show between the
 # letter panels, so they and the feet take whichever colour has room.
+WHEEL = {'meadow': 'black', 'ocean': 'black', 'ladybird': 'black', 'sunshine': 'black', 'snail': 'black', 'town': 'blue', 'friends': 'black', 'contrast': 'white'}
 BUDGET = {"meadow": dict(prism="orange"), "ladybird": dict(prism="orange"), "ocean": dict(feet="blue", prism="orange"), "bauhaus": dict(prism="blue"),
           "contrast": dict(prism="orange"), "sunshine": dict(prism="orange", feet="blue"), "snail": dict(prism="orange"),
           "town": dict(prism="blue", feet="black"), "friends": dict(prism="orange")}
@@ -470,6 +478,7 @@ BUDGET = {"meadow": dict(prism="orange"), "ladybird": dict(prism="orange"), "oce
 def _budgeted(name, make):
     def build():
         th = make()
+        th.wheel = WHEEL.get(name, th.wheel)
         for k, v in BUDGET.get(name, {}).items():
             setattr(th, k, v)
         return th
